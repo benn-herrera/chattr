@@ -1,7 +1,8 @@
 [server]
 port = 8300
-host = "127.0.0.1"
+host = "0.0.0.0"
 data_dir = "./data"
+allowed_hosts = ["imp.local"]
 
 # Add agents here. Each gets a status pill, @mention routing, and color.
 # "cwd" is the working directory for the agent's terminal session.
@@ -14,6 +15,7 @@ command = "claude"
 cwd = ".."
 color = "#da7756"
 label = "Claude"
+# args = []
 
 [agents.codex]
 command = "codex"
@@ -156,3 +158,15 @@ allowed_extensions = ["*"]
 #   # system_prompt = "You are ..."   # optional: custom system prompt
 #
 # Then run: python wrapper_api.py qwen
+
+# a0lite: chat tools come from the a0lite plugin "chattr" (~/.a0lite/config/.a0lite/plugins/chattr), which reads
+# the server URL and this instance's token from the settings file named in A0LITE_CHATTR_SETTINGS.
+[agents.a0lite]
+command = "a0lite"
+cwd = ".."
+color = "#d4a017"
+label = "a0lite"
+mcp_inject = "env"
+mcp_env_var = "A0LITE_CHATTR_SETTINGS"
+mcp_transport = "http"
+mcp_http_key = "url"
