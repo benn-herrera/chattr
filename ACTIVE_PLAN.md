@@ -1533,6 +1533,67 @@ Scope:
 Done-line: `just test`, `just test-browser` and `just devpro-check-plan` pass, and the report
 quotes that failure, observed before the style.css edit.
 
+### PBt13 Header: the room subtitle takes the second row at phone width
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+This package implements two design entries. The first is the last pair of
+[ARCHITECTURE.md, section "Responsive layout"](ACTIVE_DESIGN.md#architecturemd-section-responsive-layout-1),
+which rewrites the title and subtitle sentences of the bullet "Header and composer at 360 CSS
+pixels". The second is the Code delta entry
+[ARCHITECTURE.md, section "Responsive layout"](ACTIVE_DESIGN.md#architecturemd-section-responsive-layout-3),
+whose **CODE:** and **TEST:** parts this package carries out as written. The entries say what
+changes, and this package says only where and in what order.
+
+Order: PBt9, in progress, also edits `tests/browser/phone_layout.py`; this package starts after
+PBt9 lands and re-runs the searches below.
+
+Scope:
+
+- `static/mobile.css`: the header rules the Code delta entry's **CODE:** part names. At HEAD
+  9b1511d, `git show HEAD:static/mobile.css | grep -n -E 'header-left > \*|flex-shrink: 0|flex-basis'`
+  answers:
+
+  ```
+  36:.header-left > * {
+  37:    flex-shrink: 0;
+  61:    flex-basis: 100%;
+  ```
+
+  Line 61 is inside the `#agent-status` rule.
+- `static/index.html`: a `?v=` bump on the `mobile.css` link. At HEAD 9b1511d, `git show
+  HEAD:static/index.html | grep -n 'mobile.css?v'` answers `11:          href="/static/mobile.css?v=6">`.
+  Bump whatever number the file holds when this package starts by one.
+- ARCHITECTURE.md: apply the ARCHITECTURE delta pair verbatim. Its **As it stands:** block is
+  the first three lines of the bullet "Header and composer at 360 CSS pixels". Change nothing else
+  in the file.
+- `tests/browser/phone_layout.py`: the 360×780 block of `portrait_chat_fits_and_works` and the four
+  helpers the **TEST:** part names. Also the registration context manager it names, which
+  `mention_toggle_hover_differs_from_active` now uses for its registration in place of its inline
+  calls; that function's assertions do not change. No other function changes. At HEAD 9b1511d,
+  `git grep -n -E
+  'title_metrics|title_header_controls|expect_title_stays_clear|set_room_title' HEAD -- tests/`
+  answers:
+
+  ```
+  HEAD:tests/browser/phone_layout.py:208:def title_metrics(page):
+  HEAD:tests/browser/phone_layout.py:227:def title_header_controls(page):
+  HEAD:tests/browser/phone_layout.py:250:def expect_title_stays_clear(page, what, floor=True):
+  HEAD:tests/browser/phone_layout.py:253:    metrics, row = title_metrics(page), title_header_controls(page)
+  HEAD:tests/browser/phone_layout.py:277:def set_room_title(page, title):
+  HEAD:tests/browser/phone_layout.py:474:            expect_title_stays_clear(page, f'{at}: the default title')
+  HEAD:tests/browser/phone_layout.py:475:            set_room_title(page, 'The room title written to fill forty glyphs')
+  HEAD:tests/browser/phone_layout.py:476:            expect_title_stays_clear(page, f'{at}: the 40-glyph title', floor=False)
+  HEAD:tests/browser/phone_layout.py:477:            set_room_title(page, 'agentchattr')
+  ```
+
+
+Observe the entry's **Failure first** before any `mobile.css` edit; the report records each
+engine's message with its numbers, and the entry's **Owed in the coder's report**.
+
+Done-line, run once at the package's end: `just test-browser` passes, `just test` passes, and
+`just devpro-check-design-deltas-applied` reports every pair landed.
+
 ### PB Post-plan burndown drafting
 
 Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.

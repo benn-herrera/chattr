@@ -256,7 +256,8 @@ process (CONVENTIONS.md's).
 ### [ARCHITECTURE.md, section "Responsive layout"](ARCHITECTURE.md#responsive-layout)
 
 Settles `ACTIVE_PLAN_REVIEW.md` W5 (the quoted `?v=` number, the `#app` grid) and W8 (the closed
-list of opener functions).
+list of opener functions). Its last pair puts a non-empty room subtitle on the header's second row
+in the phone layout.
 
 **As it stands:**
 
@@ -317,6 +318,25 @@ list of opener functions).
   `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). The code that
   opens each of those overlays calls `closeOtherPanels` with that overlay's element id as
   `except`, only while `window.phoneLayoutQuery` matches. Opening an
+```
+
+**As it stands:**
+
+```markdown
+- **Header and composer at 360 CSS pixels:** `mobile.css` truncates `#room-subtitle` with an
+  ellipsis, `#room-title` is truncated as `#room-subtitle` is: it shrinks to the space its row
+  leaves and the rest is ellipsis. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
+```
+
+**Becomes:**
+
+```markdown
+- **Header and composer at 360 CSS pixels:** `mobile.css` keeps `#room-title` on the header's
+  first row, where it shrinks to the space the row leaves up to the first toggle, never narrower
+  than its first two glyphs, and the rest is ellipsis. A non-empty `#room-subtitle` leaves that
+  row for the second header row, the row `#agent-status` takes, where it sits at the row's start
+  beside `#agent-status` and is truncated with an ellipsis; `mobile.css` gives an empty
+  `#room-subtitle` no space. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
 ```
 
 ### ARCHITECTURE.md, section "Server bind address"
@@ -758,3 +778,160 @@ stopping at the empty first occurrence; the `--port` case reads `AGENTCHATTR_POR
 failure is observed before the `config_loader.py` edit. No
 existing test changes or becomes obsolete: `test_missing_flags_do_not_touch_env` and
 `test_host_option_reaches_config_and_wins` pass unchanged.
+
+### [ARCHITECTURE.md, section "Responsive layout"](ARCHITECTURE.md#responsive-layout)
+
+**CODE:** Held to the bullet "Header and composer at 360 CSS pixels" as the last pair of the
+entry [ARCHITECTURE.md, section "Responsive layout"](#architecturemd-section-responsive-layout-1)
+rewrites it. `static/mobile.css`'s header rules, under its comment `/* --- Header: logo row, then the
+agent status row --- */`, change so the header's two rows at phone width hold what the bullet
+states. The first row holds `#channel-drawer-toggle`, `.header-logo`, `#room-title` and the
+toggles. The second holds a non-empty `#room-subtitle` at its start, then `#agent-status`. Today
+the subtitle shares the first row: `.header-left > * { flex-shrink: 0 }` holds it at its full
+width, which also defeats its own `text-overflow: ellipsis`, and `#agent-status`'s
+`flex-basis: 100%` leaves no room beside it. A 40-glyph subtitle pushes the toggles off the
+title's row, and `#room-title` keeps 35.6px. The change does each of these:
+
+- It moves `#room-subtitle` onto `#agent-status`'s row with CSS alone. `header .header-right
+  { display: contents }` already makes `#agent-status` a flex item of `header` in the same way.
+  The markup does not change.
+- It truncates the subtitle there. The subtitle shrinks: it has `min-width: 0` and no
+  `flex-shrink: 0` rule holds it. It keeps `overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap`, so its box ends inside the viewport and its text ellipsizes. Where both the
+  subtitle and `#agent-status` have content, both shrink, so the subtitle never takes the whole row
+  from `#agent-status`, which still scrolls inside its own box.
+- An empty `#room-subtitle` takes no space on either row. `applySettings` (`static/chat.js`)
+  empties it by setting `textContent` to `''`, which leaves no child node, and the server collapses
+  whitespace in a subtitle (`normalize_room_subtitle`, `app.py`), so `#room-subtitle:empty`
+  matches every empty subtitle the page can show.
+- `#agent-status` stays on the second row whatever its width or the subtitle's. The test server
+  registers no agent, so `#agent-status` is empty there, and an empty item sized to its content
+  would fit on the first row. Outside the 360×780 block's registration it stays empty, and the
+  function's existing `#agent-status` assertion, which runs before that registration, covers that
+  case.
+- `#room-title` keeps the first row up to the first toggle and ellipsizes. With the subtitle off
+  that row, the title has the whole space before the first toggle, about 20px at 360px wide with
+  the five toggles from x 116. Two glyphs of the title's 16px font measure 18.75px, so the floor
+  holds with about 1px to spare. `static/mobile.css`'s `#room-title` rule (:40–46 at HEAD)
+  stays or is restated with the same effect.
+- The change adds no `max-width` in `px` or as a percentage on either text, no media query, no hide
+  rule and no script. A width written in `px` would be a second home for the toggles' widths, and
+  `mobile.css`'s one breakpoint is the `media` attribute on its link. The comment `/* Only the
+  title gives way; the logo and the subtitle keep their widths. */` is brought to what the rules
+  do.
+- The tap-to-reveal listener in `static/chat.js` finds `.header-left` with `closest()`, which reads
+  the DOM, so a `display: contents` on `.header-left` leaves that listener working.
+  `.discord-pill` stays hidden at phone width.
+
+`static/index.html` bumps the `?v=` of its `mobile.css` link. Nothing at or above the breakpoint
+changes, because every rule is in `mobile.css`.
+
+**TEST:** This entry changes one existing check, `portrait_chat_fits_and_works` in
+`tests/browser/phone_layout.py`, in its 360×780 run only, and the helpers that run calls:
+`title_metrics`, `title_header_controls`, `expect_title_stays_clear` and `set_room_title`. The
+first three become one measurement and one assertion helper that take either header text's
+selector. `set_room_title` takes a subtitle as well as a title. No check function is added, no file, and no entry in `PHONE_CHECKS`. `git grep -n -E
+'title_metrics|title_header_controls|expect_title_stays_clear|set_room_title' -- tests/` finds them
+only in `tests/browser/phone_layout.py`, at their definitions and in that 360×780 block.
+
+- **Behavior shown:** the rewritten bullet's statements about `#room-title` and `#room-subtitle`,
+  under SPEC.md "Narrowest supported width". The tier is integration, through the page as served.
+  The check runs in both engines the function already runs: Chromium with `Pixel 7`, WebKit with
+  `iPhone 13`.
+- **Setup:** an agent is registered so that `#agent-status` has content. At the start of the
+  360×780 block, before the three states, the check sends `POST <run.url>/api/register` with
+  `{'base': 'claude', 'label': None}`, as `mention_toggle_hover_differs_from_active` does. It then
+  waits under `setup(...)` until `#status-<name>` is visible, `<name>` being the registered name
+  (`static/chat.js` gives each status pill the id `status-<name>`). The registration and its
+  deregistration move out of `mention_toggle_hover_differs_from_active` into one context manager
+  in `tests/browser/phone_layout.py`. It yields the response's `name` and `token`, and on exit
+  sends `POST <run.url>/api/deregister/<name>` with `Authorization: Bearer <token>`. It raises
+  `SetupError` on a non-200 register, and on a non-200 deregister only when no exception is
+  already propagating. Both checks use it, so the setup has one home. The server deregisters an
+  instance 15 seconds after its last heartbeat (`_CRASH_TIMEOUT = 15`, `app.py`). So the check
+  registers only around the 360×780 block, and before each state it also sends
+  `POST <run.url>/api/heartbeat/<name>` with the same bearer token. The middleware admits that path
+  from loopback, and the token is required because `claude` is an agent family. A non-200
+  heartbeat raises `SetupError`.
+
+  Each room state is set through the socket the page already holds. `page.evaluate` sends
+  `ws.send(JSON.stringify({type: 'update_settings', data: {title, subtitle}}))`. `ws` is opened
+  with the session token (`static/chat.js`). The `update_settings` handler in `app.py` stores the
+  title (`.strip() or "agentchattr"`) and passes the subtitle to `apply_room_subtitle`, which caps
+  it at `ROOM_SUBTITLE_MAX`, 40 characters. The server broadcasts the settings, and
+  `applySettings` writes both elements. The check then waits, through `expect(...).to_have_text`,
+  for `#room-title` and `#room-subtitle` to read the values it sent. The send and both waits run
+  under `setup(...)`, so a timeout is a setup error. The server runs real, nothing is faked and no
+  endpoint is added.
+- **The states, in order:** `('agentchattr', '')`, then `('agentchattr', FORTY)`, then
+  `(FORTY, FORTY)`. `FORTY` is `'Forty glyphs of room text, to fill a row'`, 40 characters, inside
+  the server's cap, so it arrives unaltered. It replaces the 43-character title the function uses
+  today. One `finally` around the three states first sets `('agentchattr', '')` the same way, then
+  leaves the registration context manager, which deregisters the agent. Every later check and
+  the WebKit run share the server.
+- **The assertions:** each state's boxes, `clientWidth`s and computed styles, `#agent-status`'s
+  and `header`'s included, are read in one `evaluate` call, so no scroll or reflow comes between
+  the boxes the check compares. `header`'s content-box start is its box's left plus its computed
+  `border-left-width` and `padding-left`. The assertions run in this order:
+  - The second row, in every state:
+    - `#agent-status`'s top is at or below `.header-logo`'s bottom. This is the function's
+      existing assertion, now run in every state.
+    - When the subtitle is non-empty, its top is at or below `.header-logo`'s bottom. The failure
+      message is `<at>: #room-subtitle top <t> is above the logo bottom <b>`.
+    - (a1) When the subtitle is non-empty, it and `#agent-status` overlap vertically:
+      `status.top < sub.bottom - 0.5` and `sub.top < status.bottom - 0.5`.
+    - (a2) When the subtitle is non-empty, its left is at `header`'s content-box start, within
+      0.5px.
+    - (a3) When the subtitle is non-empty, `#agent-status`'s left is at least the subtitle's right
+      minus 0.5px.
+    - (a4) `#agent-status`'s `clientWidth` is at least 1.
+    - (a5) In state 1, where the subtitle is empty, `#agent-status`'s left is at `header`'s
+      content-box start, within 0.5px.
+  - Then for `#room-title`, then for `#room-subtitle` when it is non-empty:
+    - (0) Its box lies between 0 and the viewport width, within 0.5px.
+    - (1) No visible header control outside `.header-left` intersects its box. A control is a
+      `header button`, `header a` or `header select` with no `.header-left` ancestor, visible by
+      `phoneLayoutTest.visible`. Intersection uses today's 0.5px tolerance.
+    - (2) Its `clientWidth` is at least the width of its first two characters, measured
+      independently of its box: a canvas 2D context's `measureText(textContent.slice(0, 2))`, with
+      `ctx.font` built from the element's computed `font-style`, `font-weight`, `font-size` and
+      `font-family`. A DOM Range does not serve here. In WebKit, a Range over two glyphs inside a
+      box narrower than them measures 9px where the glyphs are 18.75px, which passes a collapsed
+      box.
+    - (3) Where its text overflows (`scrollWidth > clientWidth`), its computed `text-overflow` is
+      `ellipsis` and its computed `overflow-x` is not `visible`.
+    - (4) For `#room-title` alone, where its text overflows: take the first visible control
+      outside `.header-left` whose box overlaps the title's vertically and starts at or right of
+      the title's right edge. The distance from the title's right edge to that control's left edge
+      is at most the spacing plus 1px. The spacing is read at run time and never hard-coded. It is
+      the sum of: the title's `margin-right`; the control's `margin-left`; `header`'s computed
+      `column-gap`; and, where `.header-left`'s computed `display` is not `contents`, its
+      `padding-right`, `border-right-width` and `margin-right`.
+- **Oracle:** the browser's own geometry and computed styles, the glyph widths the canvas
+  measures in the element's own font, and the texts the check sent.
+- **Wrong implementations it fails on:**
+  - Today's `mobile.css`, which leaves the subtitle on the first row at full width, fails the
+    subtitle's logo-bottom assertion in state 2.
+  - A subtitle on a third row, below `#agent-status` instead of beside it, fails (a1).
+  - A subtitle placed after `#agent-status` on the second row fails (a2).
+  - A subtitle that squeezes `#agent-status` to nothing fails (a4).
+  - An empty subtitle that still takes space, a box or a gap before `#agent-status`, fails (a5).
+  - `text-overflow: ellipsis` without `overflow: hidden`, which lets the text paint past its box
+    over the toggles while the box stays clear, fails (3).
+  - A title collapsed below two glyphs fails (2), in both engines.
+  - A title that stops short of the first toggle fails (4).
+  - An `#agent-status` that rises to the first row once the subtitle moves fails the
+    `#agent-status` logo-bottom assertion.
+- **Existing tests this changes:** the helpers as they stand (`phone_layout.py:208–282` at HEAD)
+  are replaced. Its Range measurement
+  becomes the canvas measurement. Its `floor=False` for the long title is dropped, so part (2)
+  applies in every state. Its 43-character title is replaced by `FORTY`. Its row spacing, the
+  largest of three gaps, becomes the sum above. `mention_toggle_hover_differs_from_active` keeps
+  its assertions and takes its registration from the shared context manager. The 767×900 run and
+  every other assertion in the function are unchanged.
+- **Failure first:** with the test edit in place and today's `static/mobile.css`, state 1 passes
+  in both engines. State 2 fails in both at the subtitle's logo-bottom assertion,
+  `#room-subtitle top <t> is above the logo bottom <b>`. That is observed before the `mobile.css`
+  edit.
+- **Owed in the coder's report:** for each of the three states, in both engines, the measured
+  `#room-title` `clientWidth` and the canvas two-glyph width.
