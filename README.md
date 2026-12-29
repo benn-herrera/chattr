@@ -637,7 +637,7 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 
 ## Running tests
 
-Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite.
+Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
 
 ## Requirements
 
