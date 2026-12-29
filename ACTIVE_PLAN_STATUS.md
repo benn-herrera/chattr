@@ -20,7 +20,7 @@
 | PBt2 | dispatchable | expert | shipped |  |  |
 | PBt3 | dispatchable | expert | shipped |  |  |
 | PBt4 | dispatchable | mechanical | shipped |  |  |
-| PBt5 | dispatchable | mechanical | shipped |  |  |
+| PBt5 | landed | mechanical | shipped | odqkvhdgtd |  |
 | PBt6 | dispatchable | expert | shipped |  |  |
 | PBt7 | dispatchable | expert | shipped |  |  |
 | PBt8 | landed | mechanical | persistent | vv7fak1gew |  |

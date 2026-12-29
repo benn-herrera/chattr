@@ -799,6 +799,11 @@ body.archive-no-select * {
     gap: 6px;
 }
 
+.job-reply-target-row.hidden,
+.job-reply-target-clear.hidden {
+    display: none;
+}
+
 .job-reply-target-btn {
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
     background: color-mix(in srgb, var(--accent) 8%, var(--white-02));
@@ -848,6 +853,10 @@ body.archive-no-select * {
     color: var(--text);
     border-color: color-mix(in srgb, var(--text) 45%, var(--border));
     background: var(--white-06);
+}
+
+.job-reply-target-clear.hidden {
+    display: none;
 }
 
 .job-reply-target-prefix {
