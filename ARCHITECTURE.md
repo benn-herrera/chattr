@@ -61,11 +61,13 @@ part.
   `active`, styled as `.settings-btn.active`, exactly while the drawer is open. `switchChannel` in
   `channels.js` closes the drawer when it changes the current channel.
 - **Header and composer at 360 CSS pixels:** `mobile.css` truncates `#room-subtitle` with an
-  ellipsis, hides `.discord-pill`, `#sender-label` and `.input-hint`, and moves `#agent-status` to a
-  horizontally scrolling second header row. It makes the mention toggles row, `#session-bar` and
-  `#schedules-bar` fit the viewport width. It sizes the hit area of every tappable control, those
-  inside the overlays and the job conversation included, to at least 44 by 44 CSS pixels, centred
-  on the control, with padding or a pseudo-element where the visible glyph stays smaller.
+  ellipsis, `#room-title` is truncated as `#room-subtitle` is: it shrinks to the space its row
+  leaves and the rest is ellipsis. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
+  and moves `#agent-status` to a horizontally scrolling second header row. It makes the mention
+  toggles row, `#session-bar` and `#schedules-bar` fit the viewport width. It sizes the hit area
+  of every tappable control, those inside the overlays and the job conversation included, to at
+  least 44 by 44 CSS pixels, centred on the control, with padding or a pseudo-element where the
+  visible glyph stays smaller.
 - **Tap to reveal:** the reveal keys on the `(hover: none)` media feature, not on the breakpoint, so
   it lives outside `mobile.css`. Each stylesheet that reveals a control on hover also applies that
   hover rule's declarations, inside an `@media (hover: none)` block, under an item carrying the

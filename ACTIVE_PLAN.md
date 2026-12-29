@@ -879,48 +879,114 @@ passes. The device run stays a `ROADMAP.md` ticket (PBt7), the owner having waiv
 
 Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` W3 and the procuring owner's reading, claude-2 msg 321: the
-title is truncated as `#room-subtitle` is, to a maximum width, and not hidden. The review's W12
-item "the composer placeholder is clipped mid-line" is not this cause —
-it is text clipped inside its own field, not text drawn under a control — and is recorded as a
-Note under this section.
+Drafted from `ACTIVE_PLAN_REVIEW.md` W3 and the procuring owner's reading, claude-2 msg 321,
+revised to the owner's ruling in claude-2 msg 427: the title fills the room its row leaves up to
+the first header control and ellipsizes there, the how being the implementer's call; "No overlap
+passes on a title collapsed to 12px, and that's as wrong as an overlap." The review's W12 item
+"the composer placeholder is clipped mid-line" is not this cause — it is text clipped inside its
+own field, not text drawn under a control — and is recorded as a Note under this section.
 
-At 360px `.header-left` spans x 8–112 while `#room-title` spans 92–181, and `elementFromPoint`
-at the title's centre returns `#jobs-toggle`; `header h1` (`static/style.css:179`) never shrinks
-because P8's unrequested ellipsis was withdrawn. ARCHITECTURE.md "Header and composer at 360 CSS
-pixels" truncates only `#room-subtitle`, so the design gains the rule the fix applies.
+The cause is `.header-left` itself. In `static/style.css` it is a flex row — `display: flex;
+align-items: center; gap: 10px` (:163–167) — whose children are the menu button, the logo
+(`flex-shrink: 0`, :174) and `header h1` (:179); none of the three shrinks, and the row sets no
+`min-width`, so nothing outside can compress them. `static/mobile.css:23–27` gives `.header-left`
+`flex: 1; min-width: 0; gap: 8px`, which sizes the row, not its children. The row's box therefore
+runs on past its allotted width into the toggles, and the title inside it is drawn over them: at
+360px wide with the default title `#room-title` spans x 92–181.2 and intersects `#jobs-toggle`
+and `#rules-toggle`. With the 40-glyph title the row overruns and the title is clipped, not
+ellipsized: `#room-title` spans 92–131.3, intersects `#jobs-toggle`, `clientWidth` 39 =
+`scrollWidth` 39 and computed `text-overflow` is `clip`. `min-width: 0; flex-shrink: 1` on
+`.header-left` and `#room-title` alone is a no-op, for the same reason; `flex-basis: 0` on the
+title collapses it to 0px, which the ruling rejects. ARCHITECTURE.md "Header and composer at 360
+CSS pixels" truncates only `#room-subtitle`, so the design gains the rule the fix applies.
 
 In ARCHITECTURE.md's "Responsive layout" section, the bullet "Header and composer at 360 CSS
 pixels" gains this sentence:
 
 ```
-  `#room-title` is truncated as `#room-subtitle` is: it keeps two glyphs and the rest is
-  ellipsis, at a maximum width measured once in CSS pixels and recorded here with the number.
+  `#room-title` is truncated as `#room-subtitle` is: it shrinks to the space its row leaves and
+  the rest is ellipsis.
 ```
 
-(No hide rule: a title hidden by width is a control-free element, not a destroyed control, so
-it is not added to the `(hover: none)` reveal list. The maximum width is measured at 360, 375
-and 400 and reported with the number; the sentence takes it, and the truncation is what keeps
-the glyphs at a narrower viewport than that.)
+(No hide rule: a title hidden by width is a control-free element, not a destroyed control, so it
+is not added to the `(hover: none)` reveal list. No `px` width either: the space the first header
+control leaves depends on the toggles' own widths, so a measured number would be a second home
+for it. `header` is `flex-wrap: wrap` (`static/style.css:152–153`), so where `#agent-status` is
+on its own row — which it is at 360, below — the toggles and the title have the first row to
+themselves.)
 
 Scope:
 
-- `static/mobile.css`: under the existing header rules, `#room-title` gains `min-width: 0;
-  max-width: <the measured width>; overflow: hidden; text-overflow: ellipsis; white-space:
-  nowrap`; the width is the measured one in CSS pixels, reported with it, in the rule and in
-  the ARCHITECTURE.md sentence. No media query and no hide rule: a `px` query would be a second
-  home for a width, and `mobile.css`'s one breakpoint is the `media` attribute it is linked with,
-  `(max-width: 47.99em)` (`static/index.html:10`). `?v=` bump (`mobile.css?v=5`).
+- `static/mobile.css`: under the existing header rules, add whatever shrink and ellipsis rules
+  make the title end before the first header control and ellipsize there, covering
+  `.header-left` (:22–28) and its children — the logo included, keeping its 24px. For
+  example a shrinkable `.header-left` plus
+  `#room-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }`,
+  so the title is clipped at the row's edge rather than drawn over the toggles. The how is the
+  implementer's; the outcome is fixed. No `max-width` in `px` or as a percentage, no media query
+  and no hide rule: a `px` query would be a second home for a width, and `mobile.css`'s one
+  breakpoint is the `media` attribute it is linked with, `(max-width: 47.99em)`
+  (`static/index.html:10`).
+  `ws.send(JSON.stringify({type: 'update_settings', data: {title: …}}))` from the page onto
+  the page's own socket, `ws` (`static/chat.js:998` connects it with the session token as
+  `?token=`; `sendMessage` at `:2909` sends over it like this). A socket opened from the page
+  without that token is closed with code 4003. `app.py:1378–1379` applies the title to
+  `room_settings["title"]`, `broadcast_settings` (`app.py:993`) sends it back, and
+  `applySettings` (`static/chat.js:2247`) writes into `#room-title`; the settings UI sends no
+  title, so this is the only path, and no test-only endpoint is added. `?v=` bump
+  (`mobile.css?v=5`).
 - ARCHITECTURE.md: the sentence above.
-- `tests/browser/phone_layout.py`: `portrait_chat_fits_and_works` gains, at its 360×780 size
-  only, an assertion that `rect('#room-title').right <= rect('.header-right').left` and
-  `rect('#agent-status').top >= header.bottom` — the room name the window title also carries is
-  not drawn under a control, and `#agent-status` is still on its own row.
+  The page-side test assertions in `tests/browser/phone_layout.py` keep their assertions
+  inside `portrait_chat_fits_and_works`'s 360×780 run and add no endpoint or dev hook.
+- `tests/browser/phone_layout.py`: `portrait_chat_fits_and_works`, in its 360×780 run only, checks
+  the four parts below on the default title first. It then sets a 40-glyph title over the socket
+  above, waits for `room-title` to read it, and checks the four parts again; then it sets
+  `agentchattr` the same way, waits for it, and moves to the 767×900 run. Part 2, the floor,
+  applies only to the default title: at 40 glyphs a title sharing one nowrap line with a 16px
+  logo overflows, and truncating it is the design. Parts 1, 3 and 4 apply to both titles.
+  Both title steps, the seeded one and the restore, and the waits for either title to show in
+  `#room-title`, run under `setup(...)`, so a timeout stays a setup error and not a product
+  failure.
+  1. No visible `header` button intersects `#room-title`. The buttons are `header button`
+     elements with no `.header-left` ancestor; visible is `phoneLayoutTest.visible`.
+     Each button's `getBoundingClientRect()` is compared against the title's.
+  2. The title shows at least its first two glyphs: its `clientWidth` is at least the width of a
+     `document.createRange()` over the first two characters of its `textContent`
+     (`selectNodeContents` on the `#room-title` text node, `setEnd(node, 2)`, then
+     `getBoundingClientRect().width`; two glyphs in this font are under 20px, so it passes) —
+     read through `page.locator("#room-title").evaluate(...)` from a helper in this file
+     beside `rect`.
+  3. Where its text overflows (`scrollWidth > clientWidth`), its computed `text-overflow` is
+     `ellipsis`.
+  4. Where its text overflows (`scrollWidth > clientWidth`), the title ends where the row's own
+     spacing begins and not short of it: the distance from `#room-title`'s right edge to the left
+     edge of the first visible `header` button outside `.header-left` is at most that spacing
+     plus 1px. The spacing is read at run time from computed styles: the largest of
+     `.header-left`'s computed `column-gap`, `header`'s computed `column-gap` and the `#room-title`
+     margin-right the fix actually gets, plus any margin-right on the control. The values are
+     never hard-coded: `header`'s `column-gap` and `.header-left`'s differ at HEAD, and a fix may
+     change either; any element inserted between the title and the control (adding one is
+     included as the outer bound) is measured instead.
+  The existing `#agent-status` own-row assertion (`#agent-status`'s top at or below the logo's
+  bottom) stays, and the 360×780 size stays part of the loop.
 
-Failure to observe first: with the test edit in place and `mobile.css` unchanged, the new
-assertion fails at 360×780 with `#room-title` overlapping `#jobs-toggle`.
+Failure to observe first: with the test edit in place and `static/mobile.css` unchanged, the new
+assertion fails at 360×780 in both engines — in part 1 under the default title, `#room-title`
+spanning x 92–181.2 across `#jobs-toggle` and `#rules-toggle`, and in part 1 under the 40-glyph
+title too, `#room-title` spanning 92–510.5 across `#jobs-toggle` with `clientWidth` 419 equal to
+`scrollWidth` 419 and computed `text-overflow` `clip`. Part 2 keeps the check honest against the
+wrong fix the ruling names: a build that shrinks `.header-left`'s children without giving the
+title the space it leaves collapses it to 12px, narrower than the two glyphs, and fails part 2
+with parts 1 and 3 passing.
+Parts 1, 3 and 4 fail under the 40-glyph title too, since the room set at 360px truncates the
+truncated element instead of running on past it.
 
-Done-line: `just test-browser` passes, `just test` passes.
+Part 4 separates the two wrong builds the ruling names: a title that stops short of the controls,
+clamped to an intrinsic 12px, passes parts 1–3 and fails part 4, while a title ellipsized at the
+controls passes all four.
+
+Done-line: with the fix in place, `just test-browser` passes, `just test` passes, and the four
+parts pass on the default title and on the 40-glyph title in both engines.
 
 ### PBt4 Dead CSS and dead lookups: the controls no script builds are removed
 

@@ -191,6 +191,83 @@ def rect(page, selector):
     return page.locator(selector).first.evaluate('e => e.getBoundingClientRect().toJSON()')
 
 
+def title_metrics(page):
+    """The room title's box, its two-glyph width, and its overflow and text-overflow."""
+    return page.locator('#room-title').evaluate('''title => {
+        const range = document.createRange();
+        range.selectNodeContents(title.firstChild);
+        range.setEnd(title.firstChild, 2);
+        const style = getComputedStyle(title);
+        const rect = title.getBoundingClientRect();
+        return {
+            rect: rect.toJSON(),
+            twoGlyphs: range.getBoundingClientRect().width,
+            clientWidth: title.clientWidth,
+            overflow: title.scrollWidth > title.clientWidth,
+            textOverflow: style.textOverflow,
+            marginRight: parseFloat(style.marginRight) || 0,
+        };
+    }''')
+
+
+def title_header_controls(page):
+    """The visible header buttons outside .header-left, left to right, and the row's gap."""
+    return page.evaluate('''() => {
+        const header = document.querySelector('header');
+        const left = document.querySelector('.header-left');
+        const title = document.getElementById('room-title');
+        const controls = [...header.querySelectorAll('button')]
+            .filter(b => !left.contains(b) && phoneLayoutTest.visible(b))
+            .map(b => ({'right': b.getBoundingClientRect().right,
+                        'marginRight': parseFloat(getComputedStyle(b).marginRight) || 0,
+                        'rect': b.getBoundingClientRect().toJSON(),
+                        'what': phoneLayoutTest.describe(b)}))
+            .sort((a, b) => a.rect.left - b.rect.left);
+        return {
+            controls,
+            spacing: Math.max(parseFloat(getComputedStyle(left).columnGap) || 0,
+                              parseFloat(getComputedStyle(header).columnGap) || 0,
+                              parseFloat(getComputedStyle(title).marginRight) || 0),
+            titleMarginRight: parseFloat(getComputedStyle(title).marginRight) || 0,
+        };
+    }''')
+
+
+def expect_title_stays_clear(page, what, floor=True):
+    """The four parts the room title meets: clear of the header's controls, whole enough,
+    ellipsized where it overflows, and ending at the row's own spacing."""
+    metrics, row = title_metrics(page), title_header_controls(page)
+    title = metrics['rect']
+    assert row['controls'], f'{what}: no visible header control outside .header-left'
+    for control in row['controls']:
+        box = control['rect']
+        overlap = (title['left'] < box['right'] - 0.5 and title['right'] > box['left'] + 0.5
+                   and title['top'] < box['bottom'] - 0.5 and title['bottom'] > box['top'] + 0.5)
+        assert not overlap, \
+            f'{what}: #room-title {title} intersects {control["what"]} {control["rect"]}'
+    if floor:
+        assert metrics['clientWidth'] >= metrics['twoGlyphs'], \
+            f'{what}: #room-title clientWidth {metrics["clientWidth"]} is under the width of its ' \
+            f'first two glyphs, {metrics["twoGlyphs"]}'
+    if metrics['overflow']:
+        assert metrics['textOverflow'] == 'ellipsis', \
+            f'{what}: #room-title overflows and its text-overflow is {metrics["textOverflow"]}'
+    first = row['controls'][0]
+    spacing = max(row['spacing'], row['titleMarginRight'], first['marginRight'])
+    gap = first['rect']['left'] - title['right']
+    assert gap <= spacing + 1, \
+        f'{what}: #room-title ends {gap}px short of {first["what"]}, ' \
+        f'beyond the row spacing {spacing}px'
+
+
+def set_room_title(page, title):
+    """Sets the room title over the page's own socket and waits for #room-title to read it."""
+    with setup(f'the room title {title!r}'):
+        page.evaluate('''title => ws.send(JSON.stringify(
+            {type: 'update_settings', data: {title}}))''', title)
+        expect(page.locator('#room-title')).to_have_text(title)
+
+
 def width(page):
     return page.viewport_size['width']
 
@@ -379,6 +456,11 @@ def portrait_chat_fits_and_works(run):
             expect(page.locator(selector), f'{at}: {selector} is hidden').to_be_hidden()
         status, logo = rect(page, '#agent-status'), rect(page, '.header-logo')
         assert status['top'] >= logo['bottom'], f'{at}: #agent-status top {status["top"]} is above the logo bottom {logo["bottom"]}'
+        if size == (360, 780):
+            expect_title_stays_clear(page, f'{at}: the default title')
+            set_room_title(page, 'The room title written to fill forty glyphs')
+            expect_title_stays_clear(page, f'{at}: the 40-glyph title', floor=False)
+            set_room_title(page, 'agentchattr')
         assert_inside(page, page.locator('#input'), f'{at}: #input')
         assert_inside(page, page.locator('#send'), f'{at}: #send')
         message = send_message(page)

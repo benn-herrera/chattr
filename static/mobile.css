@@ -20,10 +20,29 @@ header {
     padding: 10px 8px;
 }
 
+/* .header-right on a flex container splits the first row's space in two; as contents it
+   does not, so .header-left takes the space left after the toggles. */
+header .header-right {
+    display: contents;
+}
+
 .header-left {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     gap: 8px;
+}
+
+/* Only the title gives way; the logo and the subtitle keep their widths. */
+.header-left > * {
+    flex-shrink: 0;
+}
+
+#room-title {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .discord-pill {
@@ -35,11 +54,6 @@ header {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-/* Lets #agent-status leave .header-right for a row of its own while the toggles stay on the first row. */
-.header-right {
-    display: contents;
 }
 
 #agent-status {
