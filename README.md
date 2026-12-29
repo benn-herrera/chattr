@@ -498,7 +498,7 @@ python wrapper.py claude \
   --mcp-sse-port 8211
 ```
 
-`--host` overrides `server.host` the same way; all three entry points accept it, and `run.py`, the one that binds, acts on it.
+`--host` overrides `server.host` the same way; all three entry points accept it, and `run.py`, the one that binds, acts on it. A host other than `127.0.0.1`, `localhost` or `::1` also needs `--allow-network` on the `run.py` command line (see [Security](#security)): `python run.py --host 192.168.1.20 --allow-network`. The start scripts do not forward arguments to `run.py`, so run it directly for this.
 
 **Env vars** (equivalent — set once in your shell and every process picks them up):
 
@@ -637,7 +637,7 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 
 ## Running tests
 
-Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
+The commands below are POSIX-only: `just test` and `just test-browser` call `.venv/bin/python`, which exists on macOS and Linux (Windows puts it at `.venv\Scripts\python.exe`). Both need [`just`](https://github.com/casey/just) and the `.venv` that the macOS/Linux start scripts create on first launch (run `macos-linux/start.sh` once). Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
 
 ## Requirements
 
@@ -645,8 +645,9 @@ Install the test dependencies with `.venv/bin/python -m pip install -r requireme
 - At least one CLI agent installed (Claude Code, Codex, etc.)
 - **Windows**: no extra dependencies
 - **Mac/Linux**: `tmux` (for auto-trigger — `brew install tmux` or `apt install tmux`)
+- **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)
 
-Python package dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts automatically create a virtual environment and install these on first launch — no manual `pip install` needed.
+Runtime dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts create a `.venv` in the project root and install them on first launch, so running agentchattr needs no manual `pip install`. Test dependencies are separate (`requirements-dev.txt`); see [Running tests](#running-tests).
 
 ## Platform notes
 
@@ -666,7 +667,7 @@ agentchattr is designed for **localhost use only** and includes several protecti
 - **Origin and host checking** — the server rejects requests sent by other websites, and requests addressed to a name it doesn't know (DNS rebinding). `localhost` and IP addresses always work. To open the page under another name, such as `my-mac.local`, set `allowed_hosts = ["my-mac.local"]` under `[server]` in `config.toml`.
 - **Message sanitising** — anything built from message text is cleaned before it is shown, so a message cannot run code in your browser.
 - **No `shell=True`** — subprocess calls avoid shell injection by passing argument lists directly.
-- **Network binding warning** — if the server is configured to bind to a non-localhost address, it refuses to start unless you explicitly pass `--allow-network`.
+- **Network binding warning** — if `server.host` (or `--host`) is not `127.0.0.1`, `localhost` or `::1`, `run.py` refuses to start unless you pass `--allow-network` and then type `YES` at its prompt.
 
 The session token is displayed in the terminal on startup and is only accessible to processes on the same machine.
 

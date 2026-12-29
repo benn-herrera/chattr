@@ -71,13 +71,16 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
         scan = argv
 
     for flag, env in CLI_OVERRIDE_FLAGS:
-        # Iterate in order; first match wins (ignore later duplicates).
+        # First non-empty occurrence wins; an empty value counts as absent.
         for i, arg in enumerate(scan):
             if arg == flag and i + 1 < len(scan):
-                os.environ[env] = scan[i + 1]
-                break
-            if arg.startswith(flag + "="):
-                os.environ[env] = arg.split("=", 1)[1]
+                value = scan[i + 1]
+            elif arg.startswith(flag + "="):
+                value = arg.split("=", 1)[1]
+            else:
+                continue
+            if value:
+                os.environ[env] = value
                 break
 
 

@@ -1,5 +1,8 @@
 # Specification
 
+This document holds no mechanisms or code structure (ARCHITECTURE.md's) and no project-specific
+process (CONVENTIONS.md's).
+
 ## Web UI on a phone
 
 The web UI serves one page to every browser. The viewport's width alone chooses its layout: no
@@ -60,10 +63,15 @@ separate mobile site, no user-agent detection and no orientation-specific layout
 
 The server listens on the host that `server.host` in `config.toml` names. The `--host <address>`
 option of `run.py`, or the environment variable `AGENTCHATTR_HOST`, replaces that host for one
-invocation; where both are given, the option wins, and an empty value replaces nothing. The
+invocation. An empty value, passed to the option or set in the variable, is ignored as if it were
+not given, so it replaces neither the configured host nor a value the other gives. Where both
+are given with a value, the option wins. The
 address, a host name or IP address, is used as given. `wrapper.py` and `wrapper_api.py` accept
 `--host` as they accept the other per-invocation overrides; they bind nothing, so it changes
 nothing they do. The resulting host, configured or replaced, decides the network-exposure guard:
 a host other than `127.0.0.1`, `localhost` or `::1` prints a security warning, and the server
-starts only when `--allow-network` is given and the user then types `YES`. The web UI accepts
-requests addressed to the resulting host.
+starts only when `--allow-network` is given and the user then types `YES`. A request's address is
+the host name the client used to reach the server, as in the URL a browser opens. The web UI
+accepts a request addressed to `localhost`, to any IP address, to the resulting host or to a name
+listed in `server.allowed_hosts` in `config.toml`. It refuses a request addressed to any other
+name: an HTTP request gets a 403 response.

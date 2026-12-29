@@ -185,6 +185,27 @@ class CliOverrideExtractionTests(unittest.TestCase):
         config = config_loader.load_config(ROOT)
         self.assertEqual(config["server"]["host"], "Bind-Test.Example")
 
+    def test_empty_host_value_leaves_env(self):
+        os.environ["AGENTCHATTR_HOST"] = "10.0.0.5"
+        config_loader.apply_cli_overrides(["run.py", "--host", ""])
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.5")
+
+    def test_empty_host_equals_form_leaves_env(self):
+        os.environ["AGENTCHATTR_HOST"] = "10.0.0.5"
+        config_loader.apply_cli_overrides(["run.py", "--host="])
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.5")
+
+    def test_first_non_empty_host_wins(self):
+        config_loader.apply_cli_overrides(
+            ["run.py", "--host", "", "--host", "10.0.0.7", "--host", "10.0.0.8"]
+        )
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.7")
+
+    def test_empty_port_value_leaves_env(self):
+        os.environ["AGENTCHATTR_PORT"] = "9000"
+        config_loader.apply_cli_overrides(["run.py", "--port", ""])
+        self.assertEqual(os.environ["AGENTCHATTR_PORT"], "9000")
+
     def test_pass_through_separator_ignores_later_flags(self):
         # `-- --port 9999` belongs to the agent CLI, not agentchattr.
         # Flags AFTER `--` must NOT leak into the env.

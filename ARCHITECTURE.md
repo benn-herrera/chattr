@@ -1,14 +1,19 @@
 # Architecture
 
+This document holds no consumer-facing behaviors or outcomes (SPEC.md's) and no project-specific
+process (CONVENTIONS.md's).
+
 ## Responsive layout
 
 The phone layout is CSS and script on the page `static/index.html` serves. The server does not take
 part.
 
 - **The breakpoint's one home:** the phone layout's rules live in `static/mobile.css`.
-  `static/index.html` links it after `style.css`, `sessions.css` and `jobs.css`, as
-  `<link id="mobile-css" rel="stylesheet" media="(max-width: 47.99em)" href="/static/mobile.css?v=1">`,
-  its `?v=` bumped on each change as the other links' are. That `media` attribute is the only place
+  `static/index.html` links it after `style.css`, `sessions.css` and `jobs.css`, by a `<link>`
+  whose `id` is `mobile-css` and whose `media` attribute is `(max-width: 47.99em)`. Like the other
+  stylesheets and the application scripts `index.html` links, its URL carries a `?v=` query,
+  bumped whenever the file changes so that browsers fetch the new file instead of a cached one.
+  That `media` attribute is the only place
   the breakpoint is written. No other stylesheet holds a width media query for the phone layout.
   Script that branches on the phone layout evaluates that attribute through one `MediaQueryList`,
   `window.phoneLayoutQuery`, which `static/core.js` creates with
@@ -35,8 +40,18 @@ part.
   font in the phone layout, because Safari on iOS zooms the page when a focused field's text is
   smaller. The viewport meta tag allows user scaling.
 - **Panels as overlays:** in the phone layout, `mobile.css` lays out `#jobs-panel`, `#rules-panel`,
-  `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width below the header,
-  over the timeline. That layout overrides the widths set inline on those panels: the grips in
+  `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width over
+  `#content-area`, the region that holds the timeline. It makes `#app` a one-column grid whose rows
+  hold, in order, the header, `#channel-bar`, `#session-bar`, `#content-area` and the footer.
+  `#jobs-panel`, `#rules-panel` and `#channel-sidebar`, children of `#content-area`, are positioned
+  absolutely to fill it. `#pins-panel` and `#settings-bar`, siblings of `#content-area` in `#app`,
+  share its grid cell, aligned to its top and stacked above the timeline with `z-index: 11`; their
+  `max-height` is `min(300px, 100%)` and `min(500px, 100%)`, where 100% is that cell's height.
+  Positioned absolutely instead, those two would land over the header and take taps meant for
+  `#pins-toggle`. So every panel opens below the header and below whichever of `#channel-bar` and
+  `#session-bar` shows: with the channel setting on Top bar, the jobs panel, the rules panel, the pins panel and
+  the settings bar open below `#channel-bar`. That layout overrides the widths set inline on those
+  panels: the grips in
   `jobs.js` and `rules-panel.js` set `width`, `min-width` and `--panel-w` on their panel, and
   `channels.js` sets the channel sidebar's `width` from `localStorage`. `mobile.css` declares
   `width`, `min-width`, `max-width` and `--panel-w` on the five panels with `!important`, the one
@@ -45,10 +60,9 @@ part.
   `.channel-sidebar-grip`), so no stored width is overwritten. One function in `chat.js`,
   `closeOtherPanels(except)`, closes every open overlay but `except`: those five panels, the
   schedule popover (`closeSchedulePopover`), the session launcher (removing
-  `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). Each opener
-  calls it only while `window.phoneLayoutQuery` matches: `toggleJobsPanel`, `toggleRulesPanel`,
-  `togglePinsPanel`, `toggleSettings`, the click handler of `#channel-drawer-toggle`,
-  `toggleSchedulePopover`, `showSessionLauncher` and `openHelp`. Opening an
+  `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). The code that
+  opens each of those overlays calls `closeOtherPanels` with that overlay's element id as
+  `except`, only while `window.phoneLayoutQuery` matches. Opening an
   overlay never calls `history.pushState` or changes `location.hash`. The header toggles
   `#jobs-toggle`, `#rules-toggle`, `#pins-toggle` and `#settings-toggle` carry the class `active`
   exactly while their panel is open, as in the desktop layout, and `closeOtherPanels` clears it from
@@ -98,3 +112,35 @@ part.
   to choose anchored or stacked cards; `_helpResizeHandler`, a `resize` listener while the guide is
   open, rebuilds it in the other mode when the viewport crosses the threshold. Because the
   breakpoint is narrower than 56.25em, the help guide is always stacked in the phone layout.
+
+## Server bind address
+
+`config_loader.py`, which `run.py`, `wrapper.py` and `wrapper_api.py` share, resolves the host;
+`run.py` and `app.py` act on it.
+
+- **Override resolution:** each entry point calls `apply_cli_overrides()` before `load_config()`.
+  `apply_cli_overrides` scans `sys.argv` up to a literal `--` and, for each flag in
+  `CLI_OVERRIDE_FLAGS`, writes the flag's value into its environment variable: `--host` into
+  `AGENTCHATTR_HOST`. That write is how the option wins over the variable. For every flag in
+  `CLI_OVERRIDE_FLAGS`, a flag whose value is empty, `--flag ""` or `--flag=`, is treated as
+  absent and leaves the environment as it was. The first occurrence of a flag with a non-empty
+  value decides; later occurrences are ignored. `load_config` reads `config.toml`, whose
+  `[server]` table `config.local.toml` does not change, and `_apply_env_overrides` then applies
+  each row of `_ENV_OVERRIDES` whose variable is set and non-empty. The empty check comes before
+  the row's kind is read, so an empty variable leaves the configured value in place. The
+  `AGENTCHATTR_HOST` row's kind is `str`: the value is stored verbatim, neither resolved as a path
+  nor lowercased.
+- **Parsers:** `_parse_args` in `run.py` and the parsers in `main` of `wrapper.py` and
+  `wrapper_api.py` list `--host` beside the other override flags, so each accepts it. The value
+  reaches the config only through `apply_cli_overrides`, and the wrappers read nothing from
+  `server.host`.
+- **Network-exposure guard:** `main` in `run.py` reads `server.host` from the loaded config. For a
+  host other than `127.0.0.1`, `localhost` or `::1` it prints the security warning, exits unless
+  `--allow-network` is in `sys.argv`, and then exits unless the line read from stdin is `YES`. It
+  passes the same host to `uvicorn.run`.
+- **Host allow-list:** `_install_security_middleware` in `app.py`, called from `configure` with the
+  config `run.py` loaded, builds the allowed-host set from `localhost`, `server.host` and every
+  name in `server.allowed_hosts`, each lowercased. `_host_allowed` accepts a request whose `Host`
+  header names a host in that set or an IP address literal. `SecurityMiddleware` checks that first,
+  on every path, and answers any other HTTP request with a 403; `WebSocketCheck` closes any other
+  WebSocket connection with code 1008.

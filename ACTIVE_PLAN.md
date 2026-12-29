@@ -1092,8 +1092,9 @@ by the seats named above, to the plan text below.
 The findings, each as the review states it: W5's quoted cache-busting number at ARCHITECTURE.md:10
 (`href="/static/mobile.css?v=1"`), the missing grid account of "Panels as overlays" with the Top
 bar consequence, and the absent "Server bind address" section; W6's missing does-not-hold line
-under the title of each of SPEC.md, ARCHITECTURE.md and CONVENTIONS.md; W7's SPEC.md vocabulary and referents; W8's text each of
-CONVENTIONS.md and ARCHITECTURE.md holds that the other should; W13's README.md "Running tests"
+under the title of each of SPEC.md, ARCHITECTURE.md and CONVENTIONS.md; W7's request-host
+sentence (the rest of W7 is a ROADMAP.md ticket, below); W8's text each of CONVENTIONS.md and
+ARCHITECTURE.md holds that the other should; W13's README.md "Running tests"
 assumptions.
 
 The ARCHITECTURE.md link entry quotes no `?v=` number: any number it quotes goes stale with the
@@ -1135,10 +1136,10 @@ first non-empty occurrence decides (`--host "" --host x` sets `x`). One rule in 
 `CLI_OVERRIDE_FLAGS`, applying to every flag in it; no `--host` special case. A later duplicate
 after a non-empty occurrence is still ignored. No signature changes: `git grep -nE
 "apply_cli_overrides|CLI_OVERRIDE_FLAGS" -- '*.py'` answers `config_loader.py:40`, `:41`, `:51`,
-`:73`, `run.py:52`, `:56`, `:57`, `wrapper.py:625`, `:630`, `:641`, `wrapper_api.py:42`, `:49`,
+`:73`, `run.py:52`, `:56`, `:57`, `wrapper.py:640`, `:645`, `:656`, `wrapper_api.py:42`, `:49`,
 `:66` and `tests/test_config_overrides.py`, and none of those call sites changes.
 
-**TEST:** six new test methods, one per case below (an argv and the environment it starts from),
+**TEST:** four new test methods, one per argv below (an argv and the environment it starts from),
 in the existing class `CliOverrideExtractionTests` (`tests/test_config_overrides.py`), beside its
 `apply_cli_overrides` tests; no new file. `git grep
 -n apply_cli_overrides -- tests/` answers:
@@ -1158,12 +1159,11 @@ tests/test_config_overrides.py:210:        config_loader.apply_cli_overrides(arg
 The cases, each argv run through `apply_cli_overrides`:
 
 - `AGENTCHATTR_HOST` set to `10.0.0.5`: `['run.py', '--host', '']` leaves it `10.0.0.5`, and
-  `['run.py', '--host=']` leaves it `10.0.0.5`. Shows SPEC.md "Server bind address", "an empty
-  value replaces nothing".
-- `AGENTCHATTR_HOST` unset: each of the same two argvs leaves it unset. Shows the same SPEC.md
-  sentence.
-- `AGENTCHATTR_HOST` unset: `['run.py', '--host', '', '--host', '10.0.0.7']` sets it to
-  `10.0.0.7`. Shows the ARCHITECTURE.md statement that the first non-empty occurrence decides.
+  `['run.py', '--host=']` leaves it `10.0.0.5`. Shows SPEC.md "Server bind address", "An empty
+  value, passed to the option or set in the variable, is ignored as if it were not given".
+- `AGENTCHATTR_HOST` unset: `['run.py', '--host', '', '--host', '10.0.0.7', '--host', '10.0.0.8']`
+  sets it to `10.0.0.7`. Shows the ARCHITECTURE.md statement that the first non-empty occurrence
+  decides, and that later occurrences are ignored.
 - `AGENTCHATTR_PORT` set to `9000`: `['run.py', '--port', '']` leaves it `9000`. Shows the
   ARCHITECTURE.md statement that `apply_cli_overrides` ignores an empty value for every flag.
 
@@ -1174,9 +1174,10 @@ passes. Setup: the class's own `setUp` and `tearDown`, which save, clear and res
 `ENV_VARS` name, `AGENTCHATTR_HOST` and `AGENTCHATTR_PORT` among them; the real `os.environ`,
 nothing faked. Wrong implementations it fails on: today's code, which writes the empty value; a
 fix that skips the empty value but still stops at the flag's first occurrence (the `10.0.0.7` case
-reads unset); and a `--host`-only special case (the `--port` case reads `''`). Failure first: with
-the cases written and `config_loader.py` not yet changed, `just test` fails all six. Judged from
-the loop as written, which writes the first occurrence's value and then `break`s: the four `--host`
+reads unset); a fix that lets the last non-empty occurrence win (the case reads `10.0.0.8`); and
+a `--host`-only special case (the `--port` case reads `''`). Failure first: with
+the cases written and `config_loader.py` not yet changed, `just test` fails all four. Judged from
+the loop as written, which writes the first occurrence's value and then `break`s: the two `--host`
 empty-value cases read `AGENTCHATTR_HOST` as `''`; the `10.0.0.7` case reads `''` too, the scan
 stopping at the empty first occurrence; the `--port` case reads `AGENTCHATTR_PORT` as `''`. That
 failure is observed before the `config_loader.py` edit. No
@@ -1212,7 +1213,9 @@ Scope of the ROADMAP.md notes: the other override flags (`--data-dir`, `--port`,
 `CLI_OVERRIDE_FLAGS`), whose empty-value behaviour the code change covers but no SPEC.md sentence
 states, get a ROADMAP.md note; and a ticket "verify the iOS visualViewport branch on a device",
 since the iOS path is waived (`ACTIVE_PLAN_REVIEW.md`, "The gap the plan cannot close") and
-`syncVisibleHeight`'s branch has no device evidence.
+`syncVisibleHeight`'s branch has no device evidence; and a ticket "settle SPEC.md 'Web UI on a
+phone' vocabulary ('panels' used for both the side panels and all overlays; one name for the
+channel drawer; define the header; move rationale and forward references out of SPEC)".
 
 One commit, in this order: the design delta; its devpro:python-coder test review; the
 devpro:architect revision; its devpro:prompt-engineer usability review; the devpro:architect

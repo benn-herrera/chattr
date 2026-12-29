@@ -76,22 +76,62 @@ separate mobile site, no user-agent detection and no orientation-specific layout
   context menu.
 ```
 
-### SPEC.md, section "Server bind address"
+### [SPEC.md, section "Server bind address"](SPEC.md#server-bind-address)
 
-This section adds to SPEC.md, after the section "Web UI on a phone". Its whole text:
+Settles `ACTIVE_PLAN_REVIEW.md` W7 (the request-host sentence) and W11 (`--host ""`).
+
+**As it stands:**
 
 ```markdown
-## Server bind address
-
-The server listens on the host that `server.host` in `config.toml` names. The `--host <address>`
-option of `run.py`, or the environment variable `AGENTCHATTR_HOST`, replaces that host for one
 invocation; where both are given, the option wins, and an empty value replaces nothing. The
-address, a host name or IP address, is used as given. `wrapper.py` and `wrapper_api.py` accept
-`--host` as they accept the other per-invocation overrides; they bind nothing, so it changes
-nothing they do. The resulting host, configured or replaced, decides the network-exposure guard:
-a host other than `127.0.0.1`, `localhost` or `::1` prints a security warning, and the server
+```
+
+**Becomes:**
+
+```markdown
+invocation. An empty value, passed to the option or set in the variable, is ignored as if it were
+not given, so it replaces neither the configured host nor a value the other gives. Where both
+are given with a value, the option wins. The
+```
+
+**As it stands:**
+
+```markdown
 starts only when `--allow-network` is given and the user then types `YES`. The web UI accepts
 requests addressed to the resulting host.
+```
+
+**Becomes:**
+
+```markdown
+starts only when `--allow-network` is given and the user then types `YES`. A request's address is
+the host name the client used to reach the server, as in the URL a browser opens. The web UI
+accepts a request addressed to `localhost`, to any IP address, to the resulting host or to a name
+listed in `server.allowed_hosts` in `config.toml`. It refuses a request addressed to any other
+name: an HTTP request gets a 403 response.
+```
+
+### [SPEC.md, title "Specification"](SPEC.md#specification)
+
+Settles `ACTIVE_PLAN_REVIEW.md` W6 for SPEC.md.
+
+**As it stands:**
+
+```markdown
+# Specification
+
+## Web UI on a phone
+```
+
+**Becomes:**
+
+```markdown
+# Specification
+
+This document holds no mechanisms or code structure (ARCHITECTURE.md's) and no project-specific
+process (CONVENTIONS.md's).
+
+## Web UI on a phone
 ```
 
 ## ARCHITECTURE delta
@@ -188,6 +228,134 @@ part.
   to choose anchored or stacked cards; `_helpResizeHandler`, a `resize` listener while the guide is
   open, rebuilds it in the other mode when the viewport crosses the threshold. Because the
   breakpoint is narrower than 56.25em, the help guide is always stacked in the phone layout.
+```
+
+### [ARCHITECTURE.md, title "Architecture"](ARCHITECTURE.md#architecture)
+
+Settles `ACTIVE_PLAN_REVIEW.md` W6 for ARCHITECTURE.md.
+
+**As it stands:**
+
+```markdown
+# Architecture
+
+## Responsive layout
+```
+
+**Becomes:**
+
+```markdown
+# Architecture
+
+This document holds no consumer-facing behaviors or outcomes (SPEC.md's) and no project-specific
+process (CONVENTIONS.md's).
+
+## Responsive layout
+```
+
+### [ARCHITECTURE.md, section "Responsive layout"](ARCHITECTURE.md#responsive-layout)
+
+Settles `ACTIVE_PLAN_REVIEW.md` W5 (the quoted `?v=` number, the `#app` grid) and W8 (the closed
+list of opener functions).
+
+**As it stands:**
+
+```markdown
+  `static/index.html` links it after `style.css`, `sessions.css` and `jobs.css`, as
+  `<link id="mobile-css" rel="stylesheet" media="(max-width: 47.99em)" href="/static/mobile.css?v=1">`,
+  its `?v=` bumped on each change as the other links' are. That `media` attribute is the only place
+```
+
+**Becomes:**
+
+```markdown
+  `static/index.html` links it after `style.css`, `sessions.css` and `jobs.css`, by a `<link>`
+  whose `id` is `mobile-css` and whose `media` attribute is `(max-width: 47.99em)`. Like the other
+  stylesheets and the application scripts `index.html` links, its URL carries a `?v=` query,
+  bumped whenever the file changes so that browsers fetch the new file instead of a cached one.
+  That `media` attribute is the only place
+```
+
+**As it stands:**
+
+```markdown
+- **Panels as overlays:** in the phone layout, `mobile.css` lays out `#jobs-panel`, `#rules-panel`,
+  `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width below the header,
+  over the timeline. That layout overrides the widths set inline on those panels: the grips in
+```
+
+**Becomes:**
+
+```markdown
+- **Panels as overlays:** in the phone layout, `mobile.css` lays out `#jobs-panel`, `#rules-panel`,
+  `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width over
+  `#content-area`, the region that holds the timeline. It makes `#app` a one-column grid whose rows
+  hold, in order, the header, `#channel-bar`, `#session-bar`, `#content-area` and the footer.
+  `#jobs-panel`, `#rules-panel` and `#channel-sidebar`, children of `#content-area`, are positioned
+  absolutely to fill it. `#pins-panel` and `#settings-bar`, siblings of `#content-area` in `#app`,
+  share its grid cell, aligned to its top and stacked above the timeline with `z-index: 11`; their
+  `max-height` is `min(300px, 100%)` and `min(500px, 100%)`, where 100% is that cell's height.
+  Positioned absolutely instead, those two would land over the header and take taps meant for
+  `#pins-toggle`. So every panel opens below the header and below whichever of `#channel-bar` and
+  `#session-bar` shows: with the channel setting on Top bar, the jobs panel, the rules panel, the pins panel and
+  the settings bar open below `#channel-bar`. That layout overrides the widths set inline on those
+  panels: the grips in
+```
+
+**As it stands:**
+
+```markdown
+  `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). Each opener
+  calls it only while `window.phoneLayoutQuery` matches: `toggleJobsPanel`, `toggleRulesPanel`,
+  `togglePinsPanel`, `toggleSettings`, the click handler of `#channel-drawer-toggle`,
+  `toggleSchedulePopover`, `showSessionLauncher` and `openHelp`. Opening an
+```
+
+**Becomes:**
+
+```markdown
+  `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). The code that
+  opens each of those overlays calls `closeOtherPanels` with that overlay's element id as
+  `except`, only while `window.phoneLayoutQuery` matches. Opening an
+```
+
+### ARCHITECTURE.md, section "Server bind address"
+
+Settles `ACTIVE_PLAN_REVIEW.md` W5 (the absent section) and W11 (`--host ""`). This section adds to
+ARCHITECTURE.md, after the section "Responsive layout". Its whole text:
+
+```markdown
+## Server bind address
+
+`config_loader.py`, which `run.py`, `wrapper.py` and `wrapper_api.py` share, resolves the host;
+`run.py` and `app.py` act on it.
+
+- **Override resolution:** each entry point calls `apply_cli_overrides()` before `load_config()`.
+  `apply_cli_overrides` scans `sys.argv` up to a literal `--` and, for each flag in
+  `CLI_OVERRIDE_FLAGS`, writes the flag's value into its environment variable: `--host` into
+  `AGENTCHATTR_HOST`. That write is how the option wins over the variable. For every flag in
+  `CLI_OVERRIDE_FLAGS`, a flag whose value is empty, `--flag ""` or `--flag=`, is treated as
+  absent and leaves the environment as it was. The first occurrence of a flag with a non-empty
+  value decides; later occurrences are ignored. `load_config` reads `config.toml`, whose
+  `[server]` table `config.local.toml` does not change, and `_apply_env_overrides` then applies
+  each row of `_ENV_OVERRIDES` whose variable is set and non-empty. The empty check comes before
+  the row's kind is read, so an empty variable leaves the configured value in place. The
+  `AGENTCHATTR_HOST` row's kind is `str`: the value is stored verbatim, neither resolved as a path
+  nor lowercased.
+- **Parsers:** `_parse_args` in `run.py` and the parsers in `main` of `wrapper.py` and
+  `wrapper_api.py` list `--host` beside the other override flags, so each accepts it. The value
+  reaches the config only through `apply_cli_overrides`, and the wrappers read nothing from
+  `server.host`.
+- **Network-exposure guard:** `main` in `run.py` reads `server.host` from the loaded config. For a
+  host other than `127.0.0.1`, `localhost` or `::1` it prints the security warning, exits unless
+  `--allow-network` is in `sys.argv`, and then exits unless the line read from stdin is `YES`. It
+  passes the same host to `uvicorn.run`.
+- **Host allow-list:** `_install_security_middleware` in `app.py`, called from `configure` with the
+  config `run.py` loaded, builds the allowed-host set from `localhost`, `server.host` and every
+  name in `server.allowed_hosts`, each lowercased. `_host_allowed` accepts a request whose `Host`
+  header names a host in that set or an IP address literal. `SecurityMiddleware` checks that first,
+  on every path, and answers any other HTTP request with a 403; `WebSocketCheck` closes any other
+  WebSocket connection with code 1008.
 ```
 
 ## Code delta
@@ -508,9 +676,9 @@ test whatever `config.toml` says.
   (a warning, and the configured host); a value lowercased or otherwise rewritten; a flag that
   leaves an existing environment value in place.
 - **Empty host variable keeps the configured host (new, in `ConfigOverrideTests`):** shows SPEC
-  "Server bind address": an empty value replaces nothing. With `AGENTCHATTR_HOST` set to `""`,
-  `load_config(ROOT)` gives `config["server"]["host"]` equal to the `server.host` that `tomllib`
-  reads from `ROOT / "config.toml"` at test time. Setup: the class's existing `setUp` and
+  "Server bind address": an empty value is ignored as if it were not given. With
+  `AGENTCHATTR_HOST` set to `""`, `load_config(ROOT)` gives `config["server"]["host"]` equal to
+  the `server.host` that `tomllib` reads from `ROOT / "config.toml"` at test time. Setup: the class's existing `setUp` and
   `tearDown`. Oracle: `config.toml`'s own value, read by the test, never copied into it. Fails on:
   a kind branch placed ahead of the empty check, storing `""` or the current directory.
 - **Override reaches the network-exposure guard (integration, `just test-browser`'s server
@@ -534,3 +702,59 @@ wrappers' `--host` lines: each wrapper builds its parser inside `main` after loa
 as for the five existing flags, which no test drives there either; their value reaches the config
 through `apply_cli_overrides`, which the unit tests pin. No existing test changes;
 `test_all_five_flags_extracted` names the five flags it passes and stays as it is.
+
+### ARCHITECTURE.md, section "Server bind address"
+
+**CODE:** in `apply_cli_overrides`, a flag whose value is empty — `--flag ""` or `--flag=` — is
+treated as absent: it leaves `os.environ` untouched and the scan for that flag goes on, so the
+first non-empty occurrence decides (`--host "" --host x` sets `x`). One rule in the one loop over
+`CLI_OVERRIDE_FLAGS`, applying to every flag in it; no `--host` special case. A later duplicate
+after a non-empty occurrence is still ignored. No signature changes: `git grep -nE
+"apply_cli_overrides|CLI_OVERRIDE_FLAGS" -- '*.py'` answers `config_loader.py:40`, `:41`, `:51`,
+`:73`, `run.py:52`, `:56`, `:57`, `wrapper.py:640`, `:645`, `:656`, `wrapper_api.py:42`, `:49`,
+`:66` and `tests/test_config_overrides.py`, and none of those call sites changes.
+
+**TEST:** four new test methods, one per argv below (an argv and the environment it starts from),
+in the existing class `CliOverrideExtractionTests` (`tests/test_config_overrides.py`), beside its
+`apply_cli_overrides` tests; no new file. `git grep
+-n apply_cli_overrides -- tests/` answers:
+
+```
+tests/test_config_overrides.py:123:    """apply_cli_overrides() extracts CLI flags into env vars.
+tests/test_config_overrides.py:143:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:149:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:155:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:161:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:175:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:184:        config_loader.apply_cli_overrides(["run.py", "--host", "Bind-Test.Example"])
+tests/test_config_overrides.py:198:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:210:        config_loader.apply_cli_overrides(argv)
+```
+
+The cases, each argv run through `apply_cli_overrides`:
+
+- `AGENTCHATTR_HOST` set to `10.0.0.5`: `['run.py', '--host', '']` leaves it `10.0.0.5`, and
+  `['run.py', '--host=']` leaves it `10.0.0.5`. Shows SPEC.md "Server bind address", "An empty
+  value, passed to the option or set in the variable, is ignored as if it were not given".
+- `AGENTCHATTR_HOST` unset: `['run.py', '--host', '', '--host', '10.0.0.7', '--host', '10.0.0.8']`
+  sets it to `10.0.0.7`. Shows the ARCHITECTURE.md statement that the first non-empty occurrence
+  decides, and that later occurrences are ignored.
+- `AGENTCHATTR_PORT` set to `9000`: `['run.py', '--port', '']` leaves it `9000`. Shows the
+  ARCHITECTURE.md statement that `apply_cli_overrides` ignores an empty value for every flag.
+
+Tier: unit — `apply_cli_overrides` is the interface `run.py`, `wrapper.py` and `wrapper_api.py`
+share. Oracle: the SPEC.md sentence and ARCHITECTURE.md statements each case names; the expected
+value is the environment as the case set it before the call, or the non-empty value the argv
+passes. Setup: the class's own `setUp` and `tearDown`, which save, clear and restore every
+`ENV_VARS` name, `AGENTCHATTR_HOST` and `AGENTCHATTR_PORT` among them; the real `os.environ`,
+nothing faked. Wrong implementations it fails on: today's code, which writes the empty value; a
+fix that skips the empty value but still stops at the flag's first occurrence (the `10.0.0.7` case
+reads unset); a fix that lets the last non-empty occurrence win (the case reads `10.0.0.8`); and
+a `--host`-only special case (the `--port` case reads `''`). Failure first: with
+the cases written and `config_loader.py` not yet changed, `just test` fails all four. Judged from
+the loop as written, which writes the first occurrence's value and then `break`s: the two `--host`
+empty-value cases read `AGENTCHATTR_HOST` as `''`; the `10.0.0.7` case reads `''` too, the scan
+stopping at the empty first occurrence; the `--port` case reads `AGENTCHATTR_PORT` as `''`. That
+failure is observed before the `config_loader.py` edit. No
+existing test changes or becomes obsolete: `test_missing_flags_do_not_touch_env` and
+`test_host_option_reaches_config_and_wins` pass unchanged.
