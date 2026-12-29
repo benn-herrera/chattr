@@ -632,6 +632,10 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 | `windows/start_*_yolo/bypass.bat` | Auto-approve launchers (Windows) |
 | `macos-linux/start_*_yolo/bypass.sh` | Auto-approve launchers (Mac/Linux) |
 
+## Running tests
+
+Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite.
+
 ## Requirements
 
 - **Python 3.11+** (uses `tomllib`)

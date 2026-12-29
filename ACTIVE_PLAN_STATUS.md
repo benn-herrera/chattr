@@ -4,7 +4,7 @@
 
 | Package | State | Rating | Lifetime | Dispatch | Notes |
 |---|---|---|---|---|---|
-| P1 | in progress | mechanical | persistent | 3j9hoekpau | |
+| P1 | landed | mechanical | persistent | 3j9hoekpau | just test: 5 pre-existing failures in tests/test_advisory_followups.py (global sys.platform patch); fixed by P1b |
 | P2 | dispatchable | mechanical | shipped | | design entry "Server bind address" |
 | P3 | dispatchable | expert | persistent | | |
 | P4 | landed | mechanical | persistent | 3wlkoxcjk0 | |
