@@ -1,0 +1,87 @@
+# Architecture
+
+## Responsive layout
+
+The phone layout is CSS and script on the page `static/index.html` serves. The server does not take
+part.
+
+- **The breakpoint's one home:** the phone layout's rules live in `static/mobile.css`.
+  `static/index.html` links it after `style.css`, `sessions.css` and `jobs.css`, as
+  `<link id="mobile-css" rel="stylesheet" media="(max-width: 47.99em)" href="/static/mobile.css?v=1">`,
+  its `?v=` bumped on each change as the other links' are. That `media` attribute is the only place
+  the breakpoint is written. No other stylesheet holds a width media query for the phone layout.
+  Script that branches on the phone layout evaluates that attribute through one `MediaQueryList`,
+  `window.phoneLayoutQuery`, which `static/core.js` creates with
+  `window.matchMedia(document.getElementById('mobile-css').media)`. `core.js` is the first
+  application script `index.html` loads, after the link in its `head`, so every later script can
+  read `window.phoneLayoutQuery`, at load or inside a function. No script
+  holds a width constant of its own for the phone layout. A CSS custom property cannot appear in a
+  media query, so a breakpoint written in several stylesheets and in script would be several homes
+  that must change together.
+- **Desktop guarantee:** at or above the breakpoint the layout is what `style.css`, `sessions.css`
+  and `jobs.css` give. No `mobile.css` rule applies there, and every phone-only script branch is
+  guarded by `window.phoneLayoutQuery`. The only rules serving the phone layout that apply there
+  are the `style.css` rule that hides `#channel-drawer-toggle` and the `(hover: none)` rules below,
+  which no device that can hover matches.
+- **Visible viewport height:** the viewport meta tag carries `interactive-widget=resizes-content`,
+  so Chrome for Android resizes the layout to the area above the on-screen keyboard. Safari on iOS
+  ignores that key and shrinks only the visual viewport. In the phone layout, therefore,
+  `mobile.css` sizes `body` and `#app` from the custom property `--visible-height`, falling back to
+  `100dvh`. A `window.visualViewport` `resize` listener in `chat.js` keeps the property equal to the
+  visual viewport's height. The main composer (`#input`) and the job conversation composer
+  (`#jobs-conv-input-text`) use a 16px font in the phone layout, because Safari on iOS zooms the
+  page when a focused field's text is smaller. The viewport meta tag allows user scaling.
+- **Panels as overlays:** in the phone layout, `mobile.css` lays out `#jobs-panel`, `#rules-panel`,
+  `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width below the header,
+  over the timeline. That layout overrides the widths set inline on those panels: the grips in
+  `jobs.js` and `rules-panel.js` set `width`, `min-width` and `--panel-w` on their panel, and
+  `channels.js` sets the channel sidebar's `width` from `localStorage`. `mobile.css` declares
+  `width`, `min-width`, `max-width` and `--panel-w` on the five panels with `!important`, the one
+  way a stylesheet rule outranks a non-important inline declaration; the inline values stay in
+  place for the desktop layout. It hides the resize grips (`.jobs-grip`, `.rules-grip`,
+  `.channel-sidebar-grip`), so no stored width is overwritten. One function in `chat.js`,
+  `closeOtherPanels(except)`, closes every open overlay but `except`: those five panels, the
+  schedule popover (`closeSchedulePopover`), the session launcher (removing
+  `#session-launcher-modal`, as `sessions.js` does) and the help guide (`closeHelp`). Each opener
+  calls it only while `window.phoneLayoutQuery` matches: `toggleJobsPanel`, `toggleRulesPanel`,
+  `togglePinsPanel`, `toggleSettings`, the click handler of `#channel-drawer-toggle`,
+  `toggleSchedulePopover`, `showSessionLauncher` and `openHelp`. Opening an
+  overlay never calls `history.pushState` or changes `location.hash`. The header toggles
+  `#jobs-toggle`, `#rules-toggle`, `#pins-toggle` and `#settings-toggle` carry the class `active`
+  exactly while their panel is open, as in the desktop layout, and `closeOtherPanels` clears it from
+  the control of each panel it closes.
+- **Crossing the breakpoint:** a `change` listener on `window.phoneLayoutQuery` in `chat.js` calls
+  `closeOtherPanels(null)`, closing every open overlay, when the query starts matching. Nothing runs
+  when it stops matching, so panels open in the phone layout stay open in the desktop layout.
+- **Channel drawer:** `#channel-drawer-toggle`, a button at the header's left edge, opens
+  `#channel-sidebar` as the drawer. `mobile.css` shows it only under `body.channels-in-sidebar`,
+  the class `setChannelSidebarMode` in `channels.js` sets while the channel setting
+  (`#setting-channel-sidebar`) is Sidebar. With the setting on Top bar it stays hidden and
+  `#channel-tabs` keeps its horizontal scrolling. `#channel-drawer-toggle` carries the class
+  `active`, styled as `.settings-btn.active`, exactly while the drawer is open. `switchChannel` in
+  `channels.js` closes the drawer when it changes the current channel.
+- **Header and composer at 360 CSS pixels:** `mobile.css` truncates `#room-subtitle` with an
+  ellipsis, hides `.discord-pill`, `#sender-label` and `.input-hint`, and moves `#agent-status` to a
+  horizontally scrolling second header row. It makes the mention toggles row, `#session-bar` and
+  `#schedules-bar` fit the viewport width. It sizes the hit area of every tappable control, those
+  inside the overlays and the job conversation included, to at least 44 by 44 CSS pixels, centred
+  on the control, with padding or a pseudo-element where the visible glyph stays smaller.
+- **Tap to reveal:** the reveal keys on the `(hover: none)` media feature, not on the breakpoint, so
+  it lives outside `mobile.css`. Each stylesheet that reveals a control on hover also applies that
+  hover rule's declarations, inside an `@media (hover: none)` block, under an item carrying the
+  class `touch-revealed`: `.msg-actions`, `.bubble-copy`, `.convert-job-pill`, `.bubble-role` and
+  `.code-copy-btn` under a `.message`; `.job-msg-actions` under a `.job-msg`;
+  `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill` under
+  `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches, sets
+  that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
+  clears it from every other one when the user taps elsewhere. The same blocks apply the hover
+  rules of `.channel-add` in `#channel-bar` and of `.pill-custom-trash` in a `.pill-custom-chip`
+  with no item class, showing them at all times: a tap on their item switches the channel or picks
+  the role, so it cannot also reveal them.
+- **Help guide threshold:** the help guide's own switch between anchored and stacked cards is a
+  separate fact: 56.25em, the width that anchored cards need. `static/core.js` creates
+  `window.helpAnchoredQuery` with `window.matchMedia('(min-width: 56.25em)')`, next to
+  `window.phoneLayoutQuery`. `openHelp` and `_helpResizeHandler` in `chat.js` read its `matches`
+  to choose anchored or stacked cards; `_helpResizeHandler`, a `resize` listener while the guide is
+  open, rebuilds it in the other mode when the viewport crosses the threshold. Because the
+  breakpoint is narrower than 56.25em, the help guide is always stacked in the phone layout.
