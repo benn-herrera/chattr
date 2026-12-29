@@ -130,7 +130,7 @@ def setup(step):
 
 
 def unique(kind):
-    return f'{kind} {RUN} {next(COUNTER)}'
+    return f'{kind} {RUN} {next(COUNTER)}.'
 
 
 class Run:
@@ -550,11 +550,18 @@ def composer_above_the_keyboard(run):
         size = page.locator(selector).evaluate('e => parseFloat(getComputedStyle(e).fontSize)')
         assert size >= 16, f'{selector} font size is {size}px, under 16px'
     content = page.evaluate("document.querySelector('meta[name=viewport]').content")
-    normalized = content.replace(' ', '').lower()
-    for banned in ('user-scalable=no', 'user-scalable=0', 'maximum-scale=1'):
-        assert banned not in normalized.split(',') and not (
-            banned == 'maximum-scale=1' and 'maximum-scale=1.0' in normalized.split(',')), \
-            f'viewport meta disables pinch zoom: {content!r}'
+    props = {}
+    for token in content.lower().split(','):
+        key, sep, value = token.partition('=')
+        if not sep or not key.strip():
+            raise SetupError(f'viewport meta token {token!r} is malformed: {content!r}')
+        props[key.strip()] = value.strip()
+    try:
+        maximum_scale = float(props.get('maximum-scale', '10'))
+    except ValueError:
+        raise SetupError(f'viewport meta maximum-scale is not a number: {content!r}') from None
+    assert props.get('user-scalable', 'yes') not in ('no', '0') and maximum_scale > 1, \
+        f'viewport meta disables pinch zoom: {content!r}'
 
     full = dict(page.viewport_size)
     half = {'width': full['width'], 'height': full['height'] // 2}
@@ -654,19 +661,29 @@ def assert_overlay_closed(page, opener, panel):
 
 def panels_are_one_at_a_time_overlays(run):
     page = run.page(360)
+    set_channel_setting(page, 'sidebar')
     history = page.evaluate('history.length')
     over_timeline = ('#pins-panel', '#settings-bar')
     timeline_top = rect(page, '#timeline')['top']
-    overlays = [(opener, panel) for opener, panel in FULL_WIDTH_PANELS] + \
-               [(opener, panel) for opener, panel, _ in CONTAINED_OVERLAYS[:2]]
+    press(page.locator('#jobs-toggle'))
+    assert_overlay_open(page, '#jobs-toggle', '#jobs-panel')
+    press(page.locator('#help-btn'))
+    assert_overlay_closed(page, '#jobs-toggle', '#jobs-panel')
+    assert_overlay_open(page, '#help-btn', '#help-guide')
+    close_help(page)
+    # The help guide opens while the schedule popover is open, so its step asserts that one closes.
+    overlays = FULL_WIDTH_PANELS + [CONTAINED_OVERLAYS[0][:2], CONTAINED_OVERLAYS[2][:2],
+                                    CONTAINED_OVERLAYS[1][:2]]
     previous = None
     for opener, panel in overlays:
+        if previous == ('#help-btn', '#help-guide'):
+            close_help(page)  # its backdrop covers the session launcher's opener
         press(page.locator(opener))
+        if previous:
+            assert_overlay_closed(page, *previous)
         assert_overlay_open(page, opener, panel)
         if panel in over_timeline:
             expect_over_timeline(page, panel, timeline_top)
-        if previous:
-            assert_overlay_closed(page, *previous)
         previous = (opener, panel)
     close_launcher(page)
 

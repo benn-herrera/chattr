@@ -7,6 +7,7 @@ SpeechRecognition is replaced at the browser API boundary: these checks do
 not test microphone hardware, recognition accuracy, or the speech service.
 """
 import argparse
+import re
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
@@ -90,7 +91,7 @@ def interim_results(page):
         speech.runs.at(-1).emit('result', {resultIndex: 1, results: [first, second]});
     }""")
     expect(page.locator('#input')).to_have_value('Notes:\nbrown fox jumps')
-    expect(page.locator('.send-group')).not_to_have_class('send-group inactive')
+    expect(page.locator('.send-group')).not_to_have_class(re.compile(r'(?:^|\s)inactive(?:\s|$)'))
 
 
 def stopped_result(page):
