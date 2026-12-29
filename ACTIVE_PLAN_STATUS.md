@@ -19,7 +19,7 @@
 | PBt1 | landed | expert | shipped | d3h729mg3v ym5j2sq3s9 8bngrcyqpg 8no35koswd 2z0k49nffk lbr1z5re5f 8msqba69vv b1ssw9le8w 2lhs480rpp |  |
 | PBt2 | dispatchable | expert | shipped |  |  |
 | PBt3 | dispatchable | expert | shipped |  |  |
-| PBt4 | dispatchable | mechanical | shipped |  |  |
+| PBt4 | landed | mechanical | shipped | 6pfy48j31i |  |
 | PBt5 | landed | mechanical | shipped | odqkvhdgtd |  |
 | PBt6 | dispatchable | expert | shipped |  |  |
 | PBt7 | dispatchable | expert | shipped |  |  |
