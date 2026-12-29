@@ -159,14 +159,15 @@ allowed_extensions = ["*"]
 #
 # Then run: python wrapper_api.py qwen
 
-# a0lite: chat tools come from the a0lite plugin "chattr" (~/.a0lite/config/.a0lite/plugins/chattr), which reads
-# the server URL and this instance's token from the settings file named in A0LITE_CHATTR_SETTINGS.
+# a0lite: chat tools come from a0lite's MCP plugin, configured with the server
+# {"mcp": {"servers": {"agentchattr": {"url": "$AGENTCHATTR_MCP_URL"}}}}. The URL is this instance's identity proxy,
+# which adds the token and the sender. The a0lite plugin "chattr" tells the model its chat name (AGENTCHATTR_NAME).
 [agents.a0lite]
 command = "a0lite"
 cwd = ".."
 color = "#d4a017"
 label = "a0lite"
-mcp_inject = "env"
-mcp_env_var = "A0LITE_CHATTR_SETTINGS"
+mcp_inject = "proxy_env"
+mcp_env_var = "AGENTCHATTR_MCP_URL"
+mcp_name_env_var = "AGENTCHATTR_NAME"
 mcp_transport = "http"
-mcp_http_key = "url"

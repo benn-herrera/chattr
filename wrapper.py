@@ -166,7 +166,10 @@ _BUILTIN_DEFAULTS: dict[str, dict] = {
     },
 }
 
-_VALID_INJECT_MODES = {"settings_file", "env", "flag", "proxy_flag", "env_content"}
+_VALID_INJECT_MODES = {"settings_file", "env", "flag", "proxy_flag", "proxy_env", "env_content"}
+# Modes that reach the server through the per-instance identity proxy (it stamps the
+# sender and follows token and name changes), not a direct URL with the token.
+_PROXY_INJECT_MODES = {"proxy_flag", "proxy_env"}
 
 
 def _provider_from_command(command: object) -> str:
@@ -358,6 +361,18 @@ def _apply_mcp_inject(
                                   '-c mcp_servers.{server}.url="{url}"')
         expanded = template.format(server=SERVER_NAME, url=proxy_url or "")
         launch_args = expanded.split()
+
+    elif mode == "proxy_env":
+        # Export the proxy URL (and, optionally, the instance name) in env vars, for a
+        # client that reads its MCP server URL from the environment (e.g. a0lite's MCP
+        # plugin). The proxy holds the token, so no secret goes into the environment.
+        env_var = inject_cfg.get("mcp_env_var")
+        if not env_var:
+            raise ValueError("mcp_inject = 'proxy_env' requires mcp_env_var")
+        inject_env[env_var] = proxy_url or ""
+        name_var = inject_cfg.get("mcp_name_env_var")
+        if name_var:
+            inject_env[name_var] = instance_name
 
     return launch_args, inject_env, settings_path
 
@@ -673,14 +688,14 @@ def main():
 
     # Resolve MCP injection mode to determine if a proxy is needed.
     # Direct-connect modes (settings_file, env, flag) don't need a proxy.
-    # proxy_flag mode needs a proxy. No mcp_inject = proxy fallback.
+    # proxy_flag and proxy_env need a proxy. No mcp_inject = proxy fallback.
     inject_cfg = _resolve_mcp_inject(agent, agent_cfg)
     inject_mode = inject_cfg.get("mcp_inject", "")
     if inject_mode and inject_mode not in _VALID_INJECT_MODES:
         print(f"  Error: unknown mcp_inject mode '{inject_mode}' for agent '{agent}'.")
         print(f"  Valid modes: {', '.join(sorted(_VALID_INJECT_MODES))}")
         sys.exit(1)
-    needs_proxy = inject_mode in ("proxy_flag", "") or not inject_mode
+    needs_proxy = inject_mode in _PROXY_INJECT_MODES or not inject_mode
 
     if needs_proxy:
         from mcp_proxy import McpIdentityProxy
