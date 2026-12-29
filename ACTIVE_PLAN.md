@@ -339,9 +339,12 @@ controls; Desktop unchanged. Function names follow the checks' titles in snake c
 
 The product code does not exist yet, so a check cannot be shown passing here; review each against
 its entry's "Fails on" clause instead. A setup error must be told apart from a product failure, as
-the entry states. A control the product does not yet render is a product failure: assert its
-presence before acting on it, so a missing element (such as `#channel-drawer-toggle` before P7)
-fails an assertion rather than timing out in a click.
+the entry states. A control the product does not render, or one that does not receive the tap, is a
+product failure under the entry's harness rules, so a missing element (such as
+`#channel-drawer-toggle` before P7) or one Playwright cannot tap (such as `#settings-toggle` in
+Chromium's `Pixel 7` profile: its centre hits its own svg, but Playwright's actionability check
+after its own scroll finds `.header-right` intercepting pointer events) is reported as a product
+failure, not as a setup error from a timed-out click.
 
 Done-line: `just test-browser` runs `phone_layout.py` to completion, with "Desktop unchanged"
 passing and each of the other seven checks failing on a product assertion, not on a setup error

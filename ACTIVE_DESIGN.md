@@ -215,13 +215,21 @@ isolated agentchattr server as its one argument. `just test-browser` starts that
 states, and passes `http://127.0.0.1:<port>`. Each check gets a fresh browser context and page,
 so `localStorage`, which holds the channel setting, starts empty. The page's init script sets
 `localStorage.help_seen = '1'`, as `voice_typing.py` does, and any page error fails the check.
-Every check is an integration check through the page as served. The server runs real and nothing
-is faked. Unless a check says otherwise, it runs twice: in Chromium with Playwright's `Pixel 7`
-device descriptor, and in WebKit with its `iPhone 13` descriptor (`is_mobile` and `has_touch` set).
-WebKit is Safari's engine. A check at a width other than the descriptor's overrides the viewport
-size and keeps the descriptor's touch and mobile settings. A setup step that fails, or a
-precondition a check names that does not hold, is reported as a setup error, not as the product
-failing the check.
+Every check is an integration check through the page as served. The server runs real and nothing is
+faked. Unless a check says otherwise, it runs twice: in Chromium with Playwright's `Pixel 7` device
+descriptor, and in WebKit with its `iPhone 13` descriptor (`is_mobile` and `has_touch` set). WebKit
+is Safari's engine. A check at a width other than the descriptor's overrides the viewport size and
+keeps the descriptor's touch and mobile settings. Before a setup step or a check taps a control, it
+asserts that the control is present, that, once the control is scrolled into view,
+`document.elementFromPoint` at the control's centre returns the control or a descendant of it, and
+that Playwright's trial run of the tap (`tap(trial=True)`, or `click(trial=True)` where the page
+reports no touch points), which applies Playwright's actionability checks after its own scroll
+without tapping, succeeds within its timeout. A control the product does not render, whose centre's
+hit is neither it nor a descendant, or whose trial run fails, fails the check as a product failure
+wherever it is tapped. A tap on a message, or on a job message, lands at the centre of its text
+(`.msg-text`, `.job-msg-text`). A tap elsewhere taps `#room-title`, through the same assertions. Any
+other setup step that fails, or a precondition a check names that does not hold, is reported as a
+setup error, not as the product failing the check.
 
 Viewport widths the checks give in CSS pixels assume the browser's default 16px font size, at
 which the 48em breakpoint is 768 CSS pixels and the help guide's 56.25em threshold is 900 CSS
@@ -246,7 +254,9 @@ The setups, each through the controls a user taps:
   most 20 characters from `[a-z0-9-]` into the inline field, press Enter, and wait for its tab in
   `#channel-tabs`. Creating a channel makes it the current channel (`window.activeChannel`).
 - *The channel setting:* tap `#settings-toggle`, select Sidebar (`sidebar`) or Top bar (`top`) in
-  `#setting-channel-sidebar`, and tap `#settings-toggle` again. A fresh context starts on Top bar.
+  `#setting-channel-sidebar`, and tap `#settings-toggle` again. A fresh context starts on Sidebar
+  (`_restoreSidebarState` in `channels.js` falls back to `sidebar` when `localStorage` holds no
+  setting), so a check that needs Sidebar and has not switched to Top bar skips this step.
 
 The session launcher needs no setup: `showSessionLauncher` renders its dialog with no agent
 registered and no session template.

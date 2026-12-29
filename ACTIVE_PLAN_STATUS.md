@@ -8,7 +8,7 @@
 | P2 | landed | mechanical | shipped | o6hool0yc0 | design entry "Server bind address" |
 | P3 | landed | expert | persistent | p0uby115gr | |
 | P4 | landed | mechanical | persistent | 3wlkoxcjk0 | |
-| P5 | dispatchable | expert | persistent | | |
+| P5 | landed | expert | persistent | 69j0mlvo6w 2w8t5f62h3 60cafz2xlg x8v1u48wgf | |
 | P6 | dispatchable | expert | shipped | | |
 | P7 | dispatchable | expert | shipped | | |
 | P8 | dispatchable | expert | shipped | | |

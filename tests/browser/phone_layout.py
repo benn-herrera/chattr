@@ -1,0 +1,686 @@
+"""Phone-layout checks in the real browser UI.
+
+`just test-browser` runs this script; it takes the server's URL as its one
+argument (http://127.0.0.1:PORT). Each check runs in Chromium with Playwright's
+`Pixel 7` descriptor and in WebKit with its `iPhone 13` descriptor, except
+"Desktop unchanged", which runs once in Chromium at 1280 by 900 with a mouse.
+Every check creates what it needs through the page under per-run unique names,
+because all checks in both engines share one server. Nothing is faked.
+
+Each check prints `PASS <name> <engine>`, `FAIL <name> <engine>: <reason>` for
+the product failing it, `SETUP ERROR ...` for a setup step or precondition that
+did not hold, or `ERROR ...` for a script exception. A control that is not
+rendered, or whose centre's hit is neither it nor a descendant, fails the check
+wherever it is tapped, a setup step included. Any result but PASS makes
+the script exit 1, after every check has run.
+"""
+import argparse
+import itertools
+import sys
+import uuid
+from contextlib import contextmanager
+
+from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+RUN = uuid.uuid4().hex[:8]
+COUNTER = itertools.count(1)
+DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
+ENGINES = [('chromium', 'Pixel 7'), ('webkit', 'iPhone 13')]
+
+# Measurement helpers only; nothing in the page is replaced.
+INIT_SCRIPT = r"""
+localStorage.setItem('help_seen', '1');
+window.phoneLayoutTest = {
+    describe(el) {
+        const id = el.id ? '#' + el.id : '';
+        const cls = typeof el.className === 'string' && el.className.trim()
+            ? '.' + el.className.trim().split(/\s+/).join('.') : '';
+        const text = (el.textContent || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+        return `${el.tagName.toLowerCase()}${id}${cls}${text ? ` "${text}"` : ''}`;
+    },
+    visible(el) {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    },
+    centreMiss(el) {
+        if (!this.visible(el)) return 'it is not visible';
+        el.scrollIntoView({block: 'center', inline: 'center'});
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit && (hit === el || el.contains(hit))) return null;
+        return `its centre hits ${hit ? this.describe(hit) : 'nothing'}`;
+    },
+    opacity(el) {
+        let o = 1;
+        for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+        return o;
+    },
+    hitFailures(selector, visibleOnly) {
+        const els = [...document.querySelectorAll(selector)]
+            .filter(el => !visibleOnly || this.visible(el));
+        if (!els.length) return [`nothing matches ${selector}`];
+        const out = [];
+        for (const el of els) {
+            el.scrollIntoView({block: 'center', inline: 'center'});
+            const r = el.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            const missed = [[-21, 0], [21, 0], [0, -21], [0, 21]].filter(([dx, dy]) => {
+                const hit = document.elementFromPoint(cx + dx, cy + dy);
+                return !hit || !(hit === el || el.contains(hit));
+            });
+            if (missed.length) out.push(`${this.describe(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+        }
+        return out;
+    },
+};
+"""
+
+
+class SetupError(Exception):
+    """A setup step or a named precondition did not hold."""
+
+
+class ProductFailure(AssertionError):
+    """The product failed the check, even where a setup step found it."""
+
+
+def summary(error):
+    """The error's message, with the last informative line of any Playwright call log."""
+    message, _, log = str(error).partition('Call log:')
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    log_lines = [line.strip(' -') for line in log.splitlines()
+                 if line.strip(' -') and not line.strip(' -').startswith(('retrying', 'waiting'))]
+    if log_lines:
+        lines.append(log_lines[-1])
+    return ' | '.join(lines)[:400] or type(error).__name__
+
+
+@contextmanager
+def setup(step):
+    try:
+        yield
+    except (SetupError, ProductFailure):
+        raise
+    except Exception as error:
+        raise SetupError(f'{step}: {summary(error)}') from error
+
+
+def unique(kind):
+    return f'{kind} {RUN} {next(COUNTER)}'
+
+
+class Run:
+    """One check in one engine: opens fresh contexts and collects page errors."""
+
+    def __init__(self, browser, url, engine, device_name, device):
+        self.browser, self.url, self.engine = browser, url, engine
+        self.device_name, self.device = device_name, device
+        self.contexts, self.errors = [], []
+
+    def page(self, width=None, height=None, screen=None):
+        options = dict(self.device)
+        viewport = options['viewport']
+        if width:
+            options['viewport'] = {'width': width, 'height': height or viewport['height']}
+        if screen:
+            options['screen'] = screen
+        with setup(f'load page at {options["viewport"]}'):
+            context = self.browser.new_context(**options)
+            self.contexts.append(context)
+            context.add_init_script(INIT_SCRIPT)
+            page = context.new_page()
+            page.set_default_timeout(5000)
+            page.on('pageerror', lambda error: self.errors.append(str(error)))
+            page.goto(self.url)
+            page.locator('#loading-indicator.hidden').wait_for(state='attached')
+        return page
+
+    def close(self):
+        for context in self.contexts:
+            context.close()
+
+
+# --- Interaction and geometry -------------------------------------------------
+
+def press(locator):
+    """Taps the control, or clicks it without touch, once it is present and receives the tap there."""
+    locator, page = locator.first, locator.page
+    try:
+        locator.wait_for(state='attached', timeout=2000)
+    except PlaywrightTimeoutError:
+        raise ProductFailure(f'{locator} is not rendered') from None
+    handle = locator.element_handle()
+    try:
+        page.wait_for_function('el => phoneLayoutTest.centreMiss(el) === null', arg=handle, timeout=2000)
+    except PlaywrightTimeoutError:
+        what, miss = handle.evaluate('el => [phoneLayoutTest.describe(el), phoneLayoutTest.centreMiss(el)]')
+        raise ProductFailure(f'{what} does not receive the tap: {miss}') from None
+    act = locator.tap if page.evaluate('navigator.maxTouchPoints') > 0 else locator.click
+    # Playwright's trial run hit-tests the point it will tap after its own scroll, which can pan
+    # the visual viewport away from the layout-viewport point elementFromPoint checked above.
+    try:
+        act(trial=True, timeout=2000)
+    except PlaywrightTimeoutError as error:
+        raise ProductFailure(f'{locator} does not receive the tap: {summary(error)}') from None
+    act()
+
+
+def tap_elsewhere(page):
+    press(page.locator('#room-title'))
+
+
+def rect(page, selector):
+    return page.locator(selector).first.evaluate('e => e.getBoundingClientRect().toJSON()')
+
+
+def width(page):
+    return page.viewport_size['width']
+
+
+def spans_viewport(page, selector):
+    locator = page.locator(selector).first
+    if not locator.is_visible():
+        return False
+    r = rect(page, selector)
+    return abs(r['left']) <= 1 and abs(r['width'] - width(page)) <= 1
+
+
+def inside_viewport(page, locator):
+    r = locator.evaluate('e => e.getBoundingClientRect().toJSON()')
+    size = page.viewport_size
+    return (r['left'] >= -0.5 and r['top'] >= -0.5
+            and r['right'] <= size['width'] + 0.5 and r['bottom'] <= size['height'] + 0.5)
+
+
+def assert_inside(page, locator, what):
+    assert inside_viewport(page, locator), f'{what} is not inside the viewport {page.viewport_size}'
+
+
+def assert_spans(page, selector, what=None):
+    assert spans_viewport(page, selector), f'{what or selector} does not span the viewport width {width(page)}'
+
+
+def doc_scroll_width(page):
+    return page.evaluate('document.documentElement.scrollWidth')
+
+
+def opacity(locator):
+    return locator.evaluate('e => phoneLayoutTest.opacity(e)')
+
+
+def expect_opacity(locator, positive, what):
+    """Waits briefly for the effective opacity to be above 0 (positive) or 0."""
+    expect(locator, f'{what} is rendered').to_be_attached()
+    try:
+        locator.page.wait_for_function(
+            '([el, positive]) => positive ? phoneLayoutTest.opacity(el) > 0 : phoneLayoutTest.opacity(el) === 0',
+            arg=[locator.element_handle(), positive], timeout=2000)
+    except PlaywrightTimeoutError:
+        want = 'above 0' if positive else '0'
+        raise AssertionError(f'{what} has effective opacity {opacity(locator)}, expected {want}') from None
+
+
+def hit_failures(page, selector, visible_only=True):
+    return page.evaluate('([s, v]) => phoneLayoutTest.hitFailures(s, v)', [selector, visible_only])
+
+
+def controls_in(container):
+    return ', '.join(f'{container} {tag}' for tag in ('button', 'a', 'select'))
+
+
+# --- Setups -------------------------------------------------------------------
+
+def send_message(page, code_block=False):
+    text = unique('Phone layout')
+    with setup('a message' + (' with a code block' if code_block else '')):
+        page.locator('#input').fill(text + ('\n```\nx = 1\n```' if code_block else ''))
+        press(page.locator('#send'))
+        message = page.locator('.message').filter(has_text=text)
+        expect(message).to_have_count(1)
+        if code_block:
+            expect(message.locator('pre')).to_have_count(1)
+    return message
+
+
+def create_job(page):
+    title = unique('Phone job')
+    with setup('a job'):
+        press(page.locator('#jobs-toggle'))
+        press(page.locator('#jobs-panel .jobs-create-btn'))
+        page.locator('.job-create-title').fill(title)
+        press(page.locator('.job-create-form .create-btn'))
+        card = page.locator('.job-card').filter(has_text=title)
+        expect(card).to_have_count(1)
+        press(card)
+        expect(page.locator('#jobs-conversation-view')).to_be_visible()
+    return title
+
+
+def send_job_message(page):
+    text = unique('Phone job message')
+    with setup('a job message'):
+        page.locator('#jobs-conv-input-text').fill(text)
+        press(page.locator('#job-send'))
+        message = page.locator('.job-msg').filter(has_text=text)
+        expect(message).to_have_count(1)
+    return message
+
+
+def create_channel(page):
+    name = f'p{RUN[:6]}-{next(COUNTER)}'
+    with setup('a channel'):
+        press(page.locator('#channel-add-btn'))
+        field = page.locator('#channel-tabs .channel-inline-create input')
+        field.fill(name)
+        field.press('Enter')
+        expect(page.locator(f'#channel-tabs .channel-tab[data-channel="{name}"]')).to_have_count(1)
+        page.wait_for_function('name => window.activeChannel === name', arg=name)
+    return name
+
+
+def set_channel_setting(page, mode):
+    with setup(f'the channel setting on {mode}'):
+        press(page.locator('#settings-toggle'))
+        page.locator('#setting-channel-sidebar').select_option(mode)
+        press(page.locator('#settings-toggle'))
+        expect(page.locator('#settings-bar')).to_be_hidden()
+
+
+# --- Checks -------------------------------------------------------------------
+
+def portrait_chat_fits_and_works(run):
+    for size in ((360, 780), (767, 900)):
+        page = run.page(*size)
+        at = f'at {size[0]}x{size[1]}'
+        assert doc_scroll_width(page) <= width(page), f'{at}: document scrollWidth {doc_scroll_width(page)}'
+        outside = page.evaluate("""vw => {
+            const t = phoneLayoutTest, status = document.getElementById('agent-status');
+            const els = [...document.querySelectorAll('header button, header a, header select')]
+                .filter(el => !status.contains(el) && t.visible(el));
+            return [...els, status].filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.left < -0.5 || r.right > vw + 0.5;
+            }).map(el => t.describe(el));
+        }""", width(page))
+        assert not outside, f'{at}: header controls outside the viewport: {outside}'
+        for selector in ('.discord-pill', '#sender-label', '.input-hint'):
+            expect(page.locator(selector), f'{at}: {selector} is hidden').to_be_hidden()
+        status, logo = rect(page, '#agent-status'), rect(page, '.header-logo')
+        assert status['top'] >= logo['bottom'], f'{at}: #agent-status top {status["top"]} is above the logo bottom {logo["bottom"]}'
+        assert_inside(page, page.locator('#input'), f'{at}: #input')
+        assert_inside(page, page.locator('#send'), f'{at}: #send')
+        message = send_message(page)
+        expect(message, f'{at}: the sent message shows in the timeline').to_be_visible()
+
+
+def breakpoint_has_one_value(run):
+    page = run.page(767)
+    press(page.locator('#jobs-toggle'))
+    assert_spans(page, '#jobs-panel', 'at 767: the jobs panel')
+    press(page.locator('#rules-toggle'))
+    expect(page.locator('#jobs-panel'), 'at 767: opening rules closes the jobs panel').to_be_hidden()
+
+    page = run.page(768)
+    press(page.locator('#jobs-toggle'))
+    expect(page.locator('#jobs-panel'), 'at 768: the jobs panel opens').to_be_visible()
+    jobs, timeline = rect(page, '#jobs-panel'), rect(page, '#timeline')
+    assert timeline['width'] > 0 and jobs['left'] >= timeline['right'] - 1, \
+        f'at 768: the jobs panel {jobs} is not beside the timeline {timeline}'
+    press(page.locator('#rules-toggle'))
+    expect(page.locator('#jobs-panel'), 'at 768: the jobs panel stays open').to_be_visible()
+    expect(page.locator('#rules-panel'), 'at 768: the rules panel opens').to_be_visible()
+
+    page.set_viewport_size({'width': 767, 'height': page.viewport_size['height']})
+    for selector in ('#jobs-panel', '#rules-panel'):
+        assert not spans_viewport(page, selector), f'after crossing to 767: {selector} spans the viewport'
+    assert_spans(page, '#timeline', 'after crossing to 767: the timeline')
+    for selector in ('#jobs-toggle', '#rules-toggle'):
+        expect(page.locator(selector), f'after crossing to 767: {selector} is not active').not_to_have_class(
+            r'.*\bactive\b.*')
+
+
+def composer_above_the_keyboard(run):
+    page = run.page()
+    full = dict(page.viewport_size)
+    half = {'width': full['width'], 'height': full['height'] // 2}
+    message = send_message(page)
+    press(page.locator('#input'))
+    page.set_viewport_size(half)
+    assert_inside(page, page.locator('#input'), 'with the viewport halved: #input')
+    assert_inside(page, message, 'with the viewport halved: the newest message')
+
+    page.set_viewport_size(full)
+    create_job(page)
+    field = page.locator('#jobs-conv-input-text')
+    press(field)
+    page.set_viewport_size(half)
+    job_message = send_job_message(page)
+    assert_inside(page, field, 'with the viewport halved: #jobs-conv-input-text')
+    assert_inside(page, job_message, 'with the viewport halved: the sent job message')
+
+    for selector in ('#input', '#jobs-conv-input-text'):
+        size = page.locator(selector).evaluate('e => parseFloat(getComputedStyle(e).fontSize)')
+        assert size >= 16, f'{selector} font size is {size}px, under 16px'
+    content = page.evaluate("document.querySelector('meta[name=viewport]').content")
+    normalized = content.replace(' ', '').lower()
+    for banned in ('user-scalable=no', 'user-scalable=0', 'maximum-scale=1'):
+        assert banned not in normalized.split(',') and not (
+            banned == 'maximum-scale=1' and 'maximum-scale=1.0' in normalized.split(',')), \
+            f'viewport meta disables pinch zoom: {content!r}'
+
+
+def close_launcher(page):
+    press(page.locator('.session-launcher-dialog .session-launcher-header button'))
+
+
+def close_help(page):
+    press(page.locator('.hg-modal-close'))
+
+
+# (opener, panel, close) for each overlay the SPEC lists; close None means tap the opener.
+FULL_WIDTH_PANELS = [
+    ('#jobs-toggle', '#jobs-panel'),
+    ('#rules-toggle', '#rules-panel'),
+    ('#pins-toggle', '#pins-panel'),
+    ('#settings-toggle', '#settings-bar'),
+    ('#channel-drawer-toggle', '#channel-sidebar'),
+]
+CONTAINED_OVERLAYS = [
+    ('#schedule-btn', '#schedule-popover', None),
+    ('#session-launch-btn', '.session-launcher-dialog', close_launcher),
+    ('#help-btn', '#help-guide', close_help),
+]
+FULL_WIDTH_OPENERS = {opener for opener, _ in FULL_WIDTH_PANELS}
+
+
+def assert_overlay_open(page, opener, panel):
+    expect(page.locator(panel).first, f'{panel} opens from {opener}').to_be_visible()
+    if opener in FULL_WIDTH_OPENERS:
+        assert_spans(page, panel)
+        expect(page.locator(opener), f'{opener} is active while {panel} is open').to_have_class(r'.*\bactive\b.*')
+        return
+    assert_inside(page, page.locator(panel).first, panel)
+    if panel == '#help-guide':
+        cards = page.locator('.hg-module').evaluate_all(
+            'els => els.map(e => e.getBoundingClientRect().toJSON())')
+        assert cards, 'the help guide shows no .hg-module cards'
+        for i, card in enumerate(cards):
+            assert card['left'] >= -0.5 and card['right'] <= width(page) + 0.5, \
+                f'help card {i} is outside the viewport width'
+            assert i == 0 or card['top'] >= cards[i - 1]['bottom'] - 0.5, \
+                f'help card {i} overlaps the one before it'
+
+
+def assert_overlay_closed(page, opener, panel):
+    expect(page.locator(panel).first, f'{panel} is closed').to_be_hidden()
+    if opener in FULL_WIDTH_OPENERS:
+        expect(page.locator(opener), f'{opener} is not active once {panel} is closed').not_to_have_class(
+            r'.*\bactive\b.*')
+
+
+def panels_are_one_at_a_time_overlays(run):
+    page = run.page(360)
+    history = page.evaluate('history.length')
+    overlays = [(opener, panel) for opener, panel in FULL_WIDTH_PANELS] + \
+               [(opener, panel) for opener, panel, _ in CONTAINED_OVERLAYS[:2]]
+    previous = None
+    for opener, panel in overlays:
+        press(page.locator(opener))
+        assert_overlay_open(page, opener, panel)
+        if previous:
+            assert_overlay_closed(page, *previous)
+        previous = (opener, panel)
+    close_launcher(page)
+
+    closers = {opener: close for opener, _, close in CONTAINED_OVERLAYS}
+    for opener, panel in FULL_WIDTH_PANELS + [(o, p) for o, p, _ in CONTAINED_OVERLAYS]:
+        press(page.locator(opener))
+        assert_overlay_open(page, opener, panel)
+        close = closers.get(opener)
+        if close:
+            close(page)
+        else:
+            press(page.locator(opener))
+        assert_overlay_closed(page, opener, panel)
+        assert_spans(page, '#timeline', f'the timeline after closing {panel}')
+    assert page.evaluate('history.length') == history, 'an overlay added a history entry'
+
+
+def channel_drawer(run):
+    page = run.page()
+    set_channel_setting(page, 'top')
+    overflows = "() => { const t = document.getElementById('channel-tabs'); return t.scrollWidth > t.clientWidth; }"
+    created = 0
+    while not page.evaluate(overflows):
+        if created == 8:
+            raise SetupError('eight channels created without #channel-tabs overflowing')
+        create_channel(page)
+        created += 1
+    tabs = rect(page, '#channel-tabs')
+    assert tabs['right'] <= width(page) + 0.5, f'#channel-tabs right edge {tabs["right"]} is outside the viewport'
+    assert doc_scroll_width(page) <= width(page), f'the document scrolls horizontally ({doc_scroll_width(page)})'
+    expect(page.locator('#channel-drawer-toggle'), 'no menu button with the top bar').to_be_hidden()
+
+    set_channel_setting(page, 'sidebar')
+    assert_spans(page, '#timeline', 'with the drawer closed, the timeline')
+    press(page.locator('#channel-drawer-toggle'))
+    expect(page.locator('#channel-sidebar'), 'the drawer opens').to_be_visible()
+    press(page.locator('#channel-sidebar .channel-sidebar-row[data-channel="general"] .channel-sidebar-row-label'))
+    expect(page.locator('#channel-sidebar'), 'choosing a channel closes the drawer').to_be_hidden()
+    assert page.evaluate('window.activeChannel') == 'general', 'general is not the current channel'
+
+
+def touch_targets(run):
+    page = run.page(360)
+    failures = []
+
+    def check(selector, visible_only=True):
+        failures.extend(hit_failures(page, selector, visible_only))
+
+    set_channel_setting(page, 'top')
+    channel = create_channel(page)
+    message = send_message(page, code_block=True)
+    set_channel_setting(page, 'sidebar')
+    create_job(page)
+    job_message = send_job_message(page)
+
+    check(controls_in('header'))
+    check(controls_in('footer'))
+
+    # The jobs panel is open on the setup job's conversation.
+    press(job_message.locator('.job-msg-text'))
+    check('.job-msg-del-btn', visible_only=False)
+    press(job_message.locator('.job-msg-del-btn'))
+    check('.job-msg-confirm-yes, .job-msg-confirm-no', visible_only=False)
+    check(controls_in('#jobs-conversation-view'))
+    press(page.locator('#jobs-conversation-view .jobs-back-btn'))
+    check(controls_in('#jobs-panel'))
+    press(page.locator('#jobs-toggle'))
+
+    press(page.locator('#rules-toggle'))
+    rule = unique('Phone rule')
+    with setup('a rule'):
+        press(page.locator('#rules-panel .jobs-create-btn'))
+        page.locator('.rule-create-text').fill(rule)
+        page.locator('.rule-create-text').press('Enter')
+        card = page.locator('.rule-card').filter(has_text=rule)
+        expect(card).to_have_count(1)
+    check(controls_in('#rules-panel'))
+    press(card.locator('.rule-text'))
+    check('.rule-card.editing .rule-edit-actions button', visible_only=False)
+    press(page.locator('#rules-toggle'))
+
+    for opener, panel in (('#pins-toggle', '#pins-panel'), ('#settings-toggle', '#settings-bar'),
+                          ('#schedule-btn', '#schedule-popover')):
+        press(page.locator(opener))
+        check(controls_in(panel))
+        press(page.locator(opener))
+    press(page.locator('#session-launch-btn'))
+    check(controls_in('.session-launcher-dialog'))
+    close_launcher(page)
+    press(page.locator('#help-btn'))
+    check(controls_in('#help-guide'))
+    close_help(page)
+
+    press(message.locator('.msg-text'))
+    scope = f'.message[data-id="{message.get_attribute("data-id")}"]'
+    check(', '.join(f'{scope} {s}' for s in ('.msg-actions button', '.bubble-copy',
+                                              '.convert-job-pill', '.code-copy-btn')), visible_only=False)
+
+    drawer = page.locator('#channel-drawer-toggle')
+    if drawer.is_visible():
+        press(drawer)
+        check(controls_in('#channel-sidebar'))
+        row = f'#channel-sidebar .channel-sidebar-row[data-channel="{channel}"]'
+        press(page.locator(f'{row} .channel-sidebar-row-label'))
+        check(f'{row} .channel-sidebar-row-actions button', visible_only=False)
+    else:
+        failures.append('#channel-drawer-toggle is not rendered and visible')
+    assert not failures, f'{len(failures)} controls fail the 44px hit test: {failures}'
+
+
+def reveal_cycle(page, control, tap_target, what):
+    expect_opacity(control, False, f'{what} before the tap')
+    press(tap_target)
+    expect_opacity(control, True, f'{what} after the tap')
+
+
+def tap_reveals_hover_controls(run):
+    orientations = [{}]
+    if run.device_name == 'iPhone 13':
+        landscape = {'width': 844, 'height': 390}
+        orientations.append({'width': 844, 'height': 390, 'screen': landscape})
+    for orientation in orientations:
+        page = run.page(**orientation)
+        at = 'landscape' if orientation else 'portrait'
+        if not page.evaluate("matchMedia('(hover: none)').matches"):
+            raise SetupError(f'{at}: (hover: none) does not match')
+        message = send_message(page, code_block=True)
+        text = message.locator('.msg-text')
+
+        reveal_cycle(page, message.locator('.reply-btn'), text, f'{at}: .reply-btn')
+        press(message.locator('.reply-btn'))
+        replying = page.evaluate('() => replyingTo && String(replyingTo.id)')
+        assert replying == message.get_attribute('data-id'), f'{at}: replyingTo.id is {replying}'
+        tap_elsewhere(page)
+        expect_opacity(message.locator('.reply-btn'), False, f'{at}: .reply-btn after a tap elsewhere')
+
+        reveal_cycle(page, message.locator('.code-copy-btn'), text, f'{at}: .code-copy-btn')
+        tap_elsewhere(page)
+        expect_opacity(message.locator('.code-copy-btn'), False, f'{at}: .code-copy-btn after a tap elsewhere')
+
+        create_job(page)
+        job_message = send_job_message(page)
+        delete = job_message.locator('.job-msg-del-btn')
+        reveal_cycle(page, delete, job_message.locator('.job-msg-text'), f'{at}: .job-msg-del-btn')
+        tap_elsewhere(page)
+        expect_opacity(delete, False, f'{at}: .job-msg-del-btn after a tap elsewhere')
+        press(page.locator('#jobs-toggle'))
+
+        set_channel_setting(page, 'top')
+        expect_opacity(page.locator('#channel-add-btn'), True, f'{at}: #channel-add-btn with no tap')
+
+        if orientation:
+            pill = page.locator('.discord-pill')
+            reveal_cycle(page, pill, page.locator('.header-logo'), f'{at}: .discord-pill')
+            tap_elsewhere(page)
+            expect_opacity(pill, False, f'{at}: .discord-pill after a tap elsewhere')
+
+
+def desktop_unchanged(run):
+    page = run.page()
+    message = send_message(page)
+    expect(page.locator('#channel-drawer-toggle'), 'no menu button on desktop').to_be_hidden()
+    expect(page.locator('#sender-label')).to_be_visible()
+    expect(page.locator('.input-hint')).to_be_visible()
+    status, logo = rect(page, '#agent-status'), rect(page, '.header-logo')
+    assert status['top'] < logo['bottom'], '#agent-status is not on the logo row'
+
+    press(page.locator('#jobs-toggle'))
+    press(page.locator('#rules-toggle'))
+    for grip in ('.channel-sidebar-grip', '.jobs-grip', '.rules-grip'):
+        expect(page.locator(grip), f'{grip} is visible').to_be_visible()
+    page.locator('.jobs-grip').hover()  # waits out the panel's slide-in transition
+    before = rect(page, '#jobs-panel')['width']
+    grip = rect(page, '.jobs-grip')
+    x, y = grip['left'] + grip['width'] / 2, grip['top'] + grip['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 60, y, steps=5)
+    page.mouse.up()
+    assert rect(page, '#jobs-panel')['width'] != before, 'dragging .jobs-grip leaves the jobs panel width unchanged'
+    press(page.locator('#jobs-toggle'))
+    press(page.locator('#rules-toggle'))
+
+    page.set_viewport_size({'width': 900, 'height': 900})
+    press(page.locator('#help-btn'))
+    expect(page.locator('.hg-spotlight').first, 'the help guide is anchored at 900').to_be_attached()
+    expect(page.locator('.hg-modal'), 'no stacked help guide at 900').to_have_count(0)
+    page.set_viewport_size({'width': 899, 'height': 900})
+    expect(page.locator('.hg-modal'), 'the help guide is stacked at 899').to_be_attached()
+    expect(page.locator('.hg-spotlight'), 'no spotlights at 899').to_have_count(0)
+    close_help(page)
+
+    page.set_viewport_size(DESKTOP['viewport'])
+    page.mouse.move(1, 1)
+    reply = message.locator('.reply-btn')
+    expect_opacity(reply, False, '.reply-btn before the hover')
+    message.hover()
+    expect_opacity(reply, True, '.reply-btn while hovered')
+    page.mouse.move(1, 1)
+    expect_opacity(reply, False, '.reply-btn after the mouse leaves')
+
+    set_channel_setting(page, 'top')
+    page.mouse.move(1, 1)
+    expect_opacity(page.locator('#channel-add-btn'), False, '#channel-add-btn before the hover')
+    page.locator('#channel-bar').hover()
+    expect_opacity(page.locator('#channel-add-btn'), True, '#channel-add-btn while #channel-bar is hovered')
+
+
+PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value, composer_above_the_keyboard,
+                panels_are_one_at_a_time_overlays, channel_drawer, touch_targets,
+                tap_reveals_hover_controls]
+
+
+def run_check(check, run):
+    name = f'{check.__name__} {run.engine}'
+    try:
+        check(run)
+        assert not run.errors, f'page errors: {run.errors}'
+    except SetupError as error:
+        print(f'SETUP ERROR {name}: {error}', flush=True)
+    except AssertionError as error:
+        print(f'FAIL {name}: {summary(error)}', flush=True)
+    except Exception as error:
+        print(f'ERROR {name}: {type(error).__name__}: {summary(error)}', flush=True)
+    else:
+        print(f'PASS {name}', flush=True)
+        return True
+    finally:
+        run.close()
+    return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('url', help='URL of the isolated test app')
+    args = parser.parse_args()
+    passed = True
+    with sync_playwright() as playwright:
+        for engine, device_name in ENGINES:
+            browser = getattr(playwright, engine).launch()
+            try:
+                device = {key: value for key, value in playwright.devices[device_name].items()
+                          if key != 'default_browser_type'}
+                for check in PHONE_CHECKS:
+                    passed &= run_check(check, Run(browser, args.url, engine, device_name, device))
+                if engine == 'chromium':
+                    passed &= run_check(desktop_unchanged, Run(browser, args.url, engine, None, DESKTOP))
+            finally:
+                browser.close()
+    sys.exit(0 if passed else 1)
+
+
+if __name__ == '__main__':
+    main()
