@@ -1331,53 +1331,71 @@ wanted and no behaviour changes. Coverage: W3 by PBt3, W4 PBt4, W5–W8, W13 and
 - **A rule's or job card's hover-only actions**, should either control ever be built: the
   phone layout's tap-to-reveal pattern (PBt1) is the route, not a new mechanism.
 
-### PBt12 A mention toggle's hover state is lighter than its resting fill
+### PBt12 A mention toggle's hover state shares the active state's border and text colour
 
-Lifetime: shipped. Rating: mechanical. Agent: none.
+Lifetime: shipped. Rating: mechanical. Agent: devpro-web-app-expert.
 
-Drafted from benn's hover complaint, with the ruling in claude-2 msg 382: the decision half of
-PBt1 takes its seeding path from that message, and the hover fix is this item.
-
-Today a resting `.mention-toggle` (`static/style.css:3266`) is filled `var(--bg-subtle)` with a
+Today a resting `.mention-toggle` (`static/style.css:3236`) is filled `var(--bg-subtle)` with a
 `var(--border)` border and `var(--text-dim)` text, and `.mention-toggle:hover`
-(`static/style.css:3286`) changes only its border and text colour, to the agent colour: the
-background stays the resting one, so hovering barely shows. `.mention-toggle.in-channel`
-(`static/style.css:3280`) already carries the intended stronger state — a
-`color-mix(in srgb, var(--text) 14%, transparent)` background, a `var(--border-strong)` border
-and `var(--text)` text.
+(`static/style.css:3256`) changes only its border and text colour, to the agent colour — the pair
+`.mention-toggle.active` (`static/style.css:3261`) also sets — while the background stays the
+resting one, so under the pointer an inactive toggle shows the active state's border and text
+colour, and clicking an active toggle off changes only its background.
+`.mention-toggle.in-channel` (`static/style.css:3250`) already carries the intended stronger state
+— a `color-mix(in srgb, var(--text) 14%, transparent)` background, a `var(--border-strong)` border
+and `var(--text)` text. `grep -n "^\.mention-toggle" static/style.css` answers `3236:`, `3250:`
+`.in-channel`, `3256:` `:hover`, `3261:` `.active`.
 
 Scope:
 
-- `static/style.css`: `.mention-toggle:hover` (`:3286`) takes the same three declarations as
-  `.mention-toggle.in-channel` (`:3280`), replacing its agent-colour border and text. The rest of
-  the rule is unchanged. `.mention-toggle.active` (`:3291`) is untouched, so an active toggle
-  under the pointer still shows its own agent-colour treatment; `.mention-toggle.dragging` and
-  the `.drop-left`/`.drop-right` box shadows (`:4647–4649`) are untouched.
-- `static/index.html`: a `?v=` bump for `style.css` (today `style.css?v=267` at line 7).
-- The check: one new function in `tests/browser/phone_layout.py`, appended to `PHONE_CHECKS`
-  after `tap_reveals_hover_controls`, run once per engine at `run.page(360)` — its home is the
-  implementer's to move, and the site named here is only where it starts. It hovers an inactive
-  toggle with a real pointer, by Playwright `hover()` or by the CDP forced pseudo-state for
-  `:hover`, then reads the computed styles of the hovered toggle and of a toggle carrying
-  `.mention-toggle.active` (the class `static/chat.js:3487` sets, applied by `page.evaluate`, not
-  a layout change).
+- **CODE:** `static/style.css`: `.mention-toggle:hover` (`:3256`) takes the same three
+  declarations as `.mention-toggle.in-channel` (`:3250`), replacing its agent-colour border and
+  text. The rest of the rule is unchanged. `.mention-toggle.active` (`:3261`) is untouched, so an
+  active toggle under the pointer still shows its own agent-colour treatment;
+  `.mention-toggle.dragging` and the `.drop-left`/`.drop-right` box shadows (`:4617–4619`) are
+  untouched.
+- **CODE:** `static/index.html`: a `?v=` bump for `style.css` (today `style.css?v=268` at line 7).
+- **TEST:** one new function, `mention_toggle_hover_differs_from_active`, in
+  `tests/browser/phone_layout.py`. It runs in a desktop run (`DESKTOP`, `phone_layout.py:36`):
+  `main()` runs it with `run_check(..., Run(browser, args.url, engine, None, DESKTOP))` beside
+  `desktop_unchanged`, inside the same `if engine == 'chromium':` block, and it is not added to
+  `PHONE_CHECKS`. Coverage: Chromium only, as `desktop_unchanged` is; WebKit does not run it.
 
-  Failure-first, on what is equal today: the hovered inactive toggle's computed `borderColor`
-  and `color` differ from the active toggle's. Today both are `var(--agent-color, var(--accent))`
-  — the `.mention-toggle:hover` rule and the `.mention-toggle.active` rule set the same pair —
-  so this fails; after hover takes the `.in-channel` treatment the hovered toggle reads
-  `var(--border-strong)` and `var(--text)` while the active one keeps the agent colour, so it
-  passes.
+  Setup guard: at least one `.mention-toggle:not(.active)` exists, else `SetupError`: `no inactive
+  .mention-toggle on the page`.
+
+  It hovers that toggle with Playwright `hover()`, then reads the toggle's computed `borderColor`
+  and `color`. Keeping the pointer on it, it adds `active` to the same toggle with
+  `page.evaluate` — the class `static/chat.js` sets at `:3502` and `:3510` and toggles at
+  `:3482`; no layout change — and reads the same two properties again. `.mention-toggle` carries
+  `transition: all 0.2s`, so each reading waits until the toggle's `getAnimations()` is empty
+  before it reads. The values compared are `getComputedStyle`'s, never the CSS text.
+
+  Before comparing, the toggle's resolved agent colour differs from the resolved
+  `--border-strong` and from `--text`, so a pass cannot come from colours that happen to
+  coincide; else it raises `SetupError` with `agent colour equals --border-strong` (or `--text`)
+  for <toggle>. The agent colour resolved is the active reading's `borderColor`; `--border-strong`
+  and `--text` are resolved as the computed `color` of a probe `<span>` appended to
+  `document.body` and removed after it is read, styled `color: var(--border-strong)` and `color:
+  var(--text)`.
+
+  The assertions: the hovered inactive reading's `borderColor` differs from the active reading's,
+  failing with `hovered inactive toggle's borderColor equals the active toggle's`; and its `color`
+  differs from the active reading's, failing with `hovered inactive toggle's color equals the
+  active toggle's`.
+
+  Failure first: today both readings are `var(--agent-color, var(--accent))` — the
+  `.mention-toggle:hover` rule and the `.mention-toggle.active` rule set the same pair — so the
+  check fails with `hovered inactive toggle's borderColor equals the active toggle's`. After hover
+  takes the `.in-channel` treatment, the hovered inactive toggle reads `var(--border-strong)` and
+  `var(--text)` while the active one keeps the agent colour, so it passes.
 
   The computed `background-color` already differs today, between the resting fill, the active
-  20% tint and the `.in-channel` 14% tint; the check may read it, but it is not what the check
-  catches and its passing proves nothing about the fix.
+  20% tint and the `.in-channel` 14% tint; the check does not assert on it, because its passing
+  proves nothing about the fix.
 
-  Each compared pair must hold two distinct values before it is compared, so no assertion
-  passes on two identical readings. The values compared are `getComputedStyle`'s, never the CSS
-  text.
-
-Done-line: `just test`, `just test-browser` and `just devpro-check-plan` pass.
+Done-line: `just test`, `just test-browser` and `just devpro-check-plan` pass, and the report
+quotes that failure, observed before the style.css edit.
 
 ### PB Post-plan burndown drafting
 
