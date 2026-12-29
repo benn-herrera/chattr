@@ -3,7 +3,8 @@
 `just test-browser` runs this script; it takes the server's URL as its first
 argument (http://127.0.0.1:PORT) and the server's MCP HTTP port as the second.
 Each check runs in Chromium with Playwright's `Pixel 7` descriptor and in WebKit
-with its `iPhone 13` descriptor, except "Desktop unchanged", which runs once in
+with its `iPhone 13` descriptor, except "Desktop unchanged" and
+"mention_toggle_hover_differs_from_active", which run once in
 Chromium at 1280 by 900 with a mouse. Every check creates what it needs through
 the page under per-run unique names, because all checks in both engines share
 one server. Nothing is faked.
@@ -920,6 +921,57 @@ def desktop_unchanged(run):
     expect_opacity(page.locator('#channel-add-btn'), True, '#channel-add-btn while #channel-bar is hovered')
 
 
+def mention_toggle_hover_differs_from_active(run):
+    page = run.page()
+    registered = page.request.post(
+        f'{run.url}/api/register', data={'base': 'claude', 'label': None},
+        headers={'Content-Type': 'application/json'})
+    if registered.status != 200:
+        raise SetupError(f'/api/register returned {registered.status}: {registered.text()}')
+    agent = registered.json()
+    failed = True
+    try:
+        toggle = page.locator(f'.mention-toggle[data-agent="{agent["name"]}"]')
+        expect(toggle).to_be_visible()
+        if toggle.evaluate('el => el.classList.contains("active")'):
+            raise SetupError('no inactive .mention-toggle on the page')
+
+        def reading():
+            toggle.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
+            return toggle.evaluate(
+                'el => ({borderColor: getComputedStyle(el).borderColor, color: getComputedStyle(el).color})')
+
+        def resolved(variable):
+            return page.evaluate(
+                """variable => {
+                    const probe = document.createElement('span');
+                    probe.style.color = `var(${variable})`;
+                    document.body.append(probe);
+                    const colour = getComputedStyle(probe).color;
+                    probe.remove();
+                    return colour;
+                }""", variable)
+
+        toggle.hover()
+        hovered = reading()
+        toggle.evaluate('el => el.classList.add("active")')
+        active = reading()
+        for variable in ('--border-strong', '--text'):
+            if active['borderColor'] == resolved(variable):
+                raise SetupError(f'agent colour equals {variable} for {agent["name"]}')
+        assert hovered['borderColor'] != active['borderColor'], \
+            "hovered inactive toggle's borderColor equals the active toggle's"
+        assert hovered['color'] != active['color'], \
+            "hovered inactive toggle's color equals the active toggle's"
+        failed = False
+    finally:
+        deregistered = page.request.post(
+            f'{run.url}/api/deregister/{agent["name"]}',
+            headers={'Authorization': f'Bearer {agent["token"]}'})
+        if deregistered.status != 200 and not failed:
+            raise SetupError(f'/api/deregister returned {deregistered.status}: {deregistered.text()}')
+
+
 def in_delete_mode(page):
     return page.evaluate('document.getElementById("messages").classList.contains("delete-mode")')
 
@@ -1062,6 +1114,9 @@ def main():
                 if engine == 'chromium':
                     passed &= run_check(
                         desktop_unchanged, Run(browser, args.url, engine, None, DESKTOP))
+                    passed &= run_check(
+                        mention_toggle_hover_differs_from_active,
+                        Run(browser, args.url, engine, None, DESKTOP))
             finally:
                 browser.close()
     sys.exit(0 if passed else 1)

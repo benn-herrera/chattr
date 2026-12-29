@@ -26,4 +26,4 @@
 | PBt8 | landed | mechanical | persistent | vv7fak1gew |  |
 | PBt9 | dispatchable | expert | persistent |  |  |
 | PBt11 | dispatchable | mechanical | persistent |  |  |
-| PBt12 | in progress | mechanical | shipped | abaf6d3e320df4d92 af83d279509e88f18 |  |
+| PBt12 | landed | mechanical | shipped | abaf6d3e320df4d92 af83d279509e88f18 |  |
