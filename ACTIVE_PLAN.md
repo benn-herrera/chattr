@@ -1048,30 +1048,103 @@ desktop reading: with a job open and no reply target chosen, the clear button is
 
 Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` W11, the convert pill. P8 made the pill reachable by tap,
-so a desktop overlap that cost nothing now costs a phone user the timestamp of every revealed
-message.
+P8 made the pill reachable by tap, so a desktop overlap that cost nothing now costs a phone user
+the timestamp or the `#id` of every revealed message.
 
-The review's probe: at 360×740 in Chromium the pill spans x 206.8–292.0 against `.msg-time` x
-182.0–230.6, overlapping about 24px; in WebKit about 38px. `.convert-job-pill` is absolute at
-`top: 6px; right: 30px` (`static/jobs.css:1043–1045`), inside `.chat-bubble`, beside
-`.bubble-copy` at `right: 6px`.
+`.convert-job-pill` is absolute at `top: 6px; right: 30px` in `static/jobs.css` (the
+"Convert to job" pill block, :1037), inside `.chat-bubble`, beside `.bubble-copy` at
+`right: 6px`; its reveal is the one-line `@media (hover: none)` rule under
+`.message.touch-revealed` in the same file (:1056). Measured with the test edit below in place
+and today's CSS, the revealed pill overlaps the sender row in both engines:
+
+- Chromium, Pixel 7 at 412px: the pill at x 258.75–344.0 overlaps `.msg-num` at x 242.1–271.0.
+- WebKit, iPhone 13: the pill at x 220.7–314.0 overlaps `.msg-time` at x 182.0–228.7.
+
+Placements already measured and rejected, which this item does not retry:
+
+- **A `static/mobile.css` override.** `mobile.css` is linked with
+  `media="(max-width: 47.99em)"`; a phone in landscape (844×390) is wider and still a touch
+  device. The reveal keys on `(hover: none)`, outside `mobile.css` (ARCHITECTURE.md, "Tap to
+  reveal"), and so does this placement.
+- **The pill at the bubble's bottom edge at all times.** The hidden pill stays a hit target and
+  sits over `.code-copy-btn`, which fails `touch_targets`.
+- **Right padding on `.bubble-header`.** A bubble already at its maximum width does not widen,
+  so the pill does not move.
+
+The outcome:
+
+- Under `@media (hover: none)` in `static/jobs.css`, a revealed message,
+  `.message.touch-revealed`, reserves a strip at its bubble's bottom, and the pill sits in that
+  strip, clear of `.bubble-header` and of the bubble's content. An unrevealed message keeps
+  today's layout, and the pill's base rule, which desktop uses, is unchanged.
+- The strip makes the revealed message taller. When the timeline was following the newest
+  message (`autoScroll`), it is scrolled to the bottom after the reveal, so the newest message's
+  bottom edge stays in view and `#scroll-anchor` does not appear over `#mention-toggles-row`.
+  This happens in `static/chat.js`'s capture listener, where `.touch-revealed` is added (about
+  :358–369), through the existing `scrollToBottom` (:1408) — no new scroll mechanism. The
+  listener adds the class on two paths, the first tap on a hidden control, which returns early,
+  and a tap anywhere else on the item; it scrolls on either path, when the revealed item is a
+  `.message` and `autoScroll` is true.
+
+The design's ARCHITECTURE.md "Tap to reveal" bullet lists the controls each `(hover: none)`
+block reveals and says nothing of a revealed item's layout or of the timeline's scroll: the
+strip and the scroll get their sentences. They touch no outcome SPEC.md states. In
+ARCHITECTURE.md's "Responsive layout" section, the bullet "Tap to reveal" gains these closing
+sentences, after "The class removal the listener already does for every other tap stays as it
+is.":
+
+```
+  Under `(hover: none)`, a revealed `.message` reserves a strip at its bubble's bottom, and
+  `static/jobs.css` places `.convert-job-pill` in that strip, clear of `.bubble-header` and of
+  the bubble's content; an unrevealed message keeps the pill's base placement. When a reveal
+  makes the newest message taller while the timeline was following it (`autoScroll`), the
+  listener scrolls the timeline back to the bottom through `scrollToBottom`, on either path,
+  when the revealed item is a `.message` and `autoScroll` is true.
+```
 
 Scope:
 
-- `static/jobs.css` or `static/mobile.css`: in the phone layout, place the pill so it does not
-  overlap the sender row — at the bubble's bottom edge, or by reserving right padding in
-  `.bubble-header` while `.message.touch-revealed`. `static/style.css`'s desktop rule stays as it
-  is; a `mobile.css` override is preferred, since the defect is the phone's; `?v=` bump for the
-  file changed.
-- `tests/browser/phone_layout.py` `tap_reveals_hover_controls`: on a phone-layout message whose
-  `.convert-job-pill` is revealed (`message.filter(has_text=...)` from `send_message(page)`, then
-  `reveal_cycle`), assert the pill's rectangle intersects neither `.msg-time`'s nor `.msg-num`'s,
-  in both engines — `.msg-num` carries the `#id` at the `.bubble-header`'s right end, where a
-  pill drawn over that end covers it too.
+- `static/jobs.css`: the strip and the pill's placement in it, beside the existing
+  `@media (hover: none)` reveal rule for the pill.
+- `static/chat.js`: the capture listener only.
+- `static/index.html`: `?v=` bumps for `jobs.css` and `chat.js` (today `jobs.css?v=228` at line
+  9, `chat.js?v=290` at line 404).
+- ARCHITECTURE.md: the sentences above, verbatim.
+- `tests/browser/phone_layout.py` `tap_reveals_hover_controls`, two assertions, in both engines
+  and both orientations the function already runs:
+  - Apply this edit; it adds, on the `send_message(page, code_block=True)` message, a
+    `reveal_cycle` of the `.convert-job-pill`, then asserts its rectangle intersects neither
+    `.msg-time`'s nor `.msg-num`'s, then taps elsewhere and expects it hidden again. It goes after
+    the line `expect_opacity(message.locator('.code-copy-btn'), False, f'{at}: .code-copy-btn
+    after a tap elsewhere')` and before `create_job(page)`, with a blank line on each side:
 
-Failure to observe first: with the test edit in place and the CSS unchanged, the assertion fails
-with the two rectangles the review measured.
+    ```python
+        pill = message.locator('.convert-job-pill')
+        reveal_cycle(page, pill, text, f'{at}: .convert-job-pill')
+        box = pill.evaluate('e => e.getBoundingClientRect().toJSON()')
+        for part in ('.msg-time', '.msg-num'):
+            other = message.locator(part).evaluate('e => e.getBoundingClientRect().toJSON()')
+            overlap = (box['left'] < other['right'] - 0.5 and box['right'] > other['left'] + 0.5
+                       and box['top'] < other['bottom'] - 0.5 and box['bottom'] > other['top'] + 0.5)
+            assert not overlap, f'{at}: .convert-job-pill {box} intersects {part} {other}'
+        tap_elsewhere(page)
+        expect_opacity(pill, False, f'{at}: .convert-job-pill after a tap elsewhere')
+    ```
+
+    The block sits inside the function's loop, indented as the surrounding lines are.
+  - Add, between the intersection assertion and the `tap_elsewhere` that follows it: after
+    revealing that message, the newest in the timeline, the timeline is still at its bottom — the
+    message's bottom edge lies within `#timeline`'s rectangle. The reveal's scroll may land after
+    the tap returns, so wait on the condition, as `settle_timeline` waits on the timeline's
+    bottom, rather than reading it once; a timeout raises `AssertionError` `<at>: revealed newest
+    message's bottom <b> is below #timeline's <t>`, with the rectangles read after the wait.
+
+Failure to observe first, each recorded in the report:
+
+- The intersection assertion, with today's CSS: it fails with the pill intersecting `.msg-num`
+  in Chromium and `.msg-time` in WebKit.
+- The scroll assertion, with the strip in place and no scroll call in `chat.js`: it fails with
+  `<at>: revealed newest message's bottom <b> is below #timeline's <t>`.
 
 Done-line: `just test-browser` passes, `just test` passes.
 
@@ -1361,8 +1434,38 @@ Scope:
   `desktop_unchanged`, inside the same `if engine == 'chromium':` block, and it is not added to
   `PHONE_CHECKS`. Coverage: Chromium only, as `desktop_unchanged` is; WebKit does not run it.
 
-  Setup guard: at least one `.mention-toggle:not(.active)` exists, else `SetupError`: `no inactive
-  .mention-toggle on the page`.
+  Setup: the browser-test server registers no agent, and `buildMentionToggles`
+  (`static/chat.js:3488`) builds toggles only from registered instances, so the check registers
+  one through the endpoint wrappers use and removes it after.
+
+  - Register, after `run.page()` returns: `POST <run.url>/api/register` with the JSON body
+    `{"base": "claude", "label": null}` and `Content-Type: application/json`, sent with the page's
+    Playwright request context (`page.request.post`) — the body and header `_register_instance`
+    sends (`wrapper.py:449–458`). No token is needed: the middleware admits `/api/register` and
+    `/api/deregister/` from loopback without the session token (`app.py:290–297`), and the test
+    server listens on `127.0.0.1` (`tests/run_browser_tests.py:61`). `claude` is a base the
+    checkout's `config.toml` defines (`[agents.claude]`, `config.toml:13`); browser tests read that
+    config, per CONVENTIONS.md. A non-200 response raises `SetupError` with the status and body.
+    The response (`register_agent`, `app.py:2287–2327`) carries the instance's `name` and `token`
+    (`registry.py:742–743`); fresh registrations are `active`, not `pending`
+    (`registry.py:230`), so `buildMentionToggles` does not skip them.
+  - Deregister, in a `finally` around everything after registration: `POST
+    <run.url>/api/deregister/<name>` with an empty body and `Authorization: Bearer <token>`, as the
+    wrapper sends it (`wrapper.py:980–986`). The token is required: `claude` is an agent family,
+    and an unauthenticated deregister of one gets 403 (`app.py:2339–2340`). A non-200 deregister
+    raises `SetupError` with the status and body only when no exception is already propagating; a
+    409 means the check overran the crash-timeout window. Without it the
+    instance would leak into the WebKit phone checks, which run after the Chromium `DESKTOP` run on
+    the same server.
+  - Window: registration touches the instance's presence once (`app.py:2304`), and the server's
+    crash timeout deregisters an instance 15 seconds after its last heartbeat (`_CRASH_TIMEOUT =
+    15`, `app.py:469`). The check sends no heartbeat, so it registers only after the page is open
+    and finishes inside that window.
+  - Wait for the toggle: `expect(page.locator('.mention-toggle[data-agent="<name>"]'))
+    .to_be_visible()`, `<name>` being the registered `name`.
+
+  Setup guard: the registered agent's toggle exists and is not active, else `SetupError`: `no
+  inactive .mention-toggle on the page`.
 
   It hovers that toggle with Playwright `hover()`, then reads the toggle's computed `borderColor`
   and `color`. Keeping the pointer on it, it adds `active` to the same toggle with
