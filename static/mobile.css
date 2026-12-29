@@ -14,31 +14,31 @@ body,
 
 /* --- Header: logo row, then the agent status row --- */
 
+/* Half the 8px row gap: the line break below sits between the rows as a line of its own. */
 header {
     flex-wrap: wrap;
-    gap: 8px 4px;
+    gap: 4px;
     padding: 10px 8px;
 }
 
-/* .header-right on a flex container splits the first row's space in two; as contents it
-   does not, so .header-left takes the space left after the toggles. */
+/* As contents, .header-left and .header-right make every header item a flex item of header,
+   so the subtitle can leave the title's row for the agent status row. */
+header .header-left,
 header .header-right {
     display: contents;
 }
 
-.header-left {
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 8px;
+/* A full-width, empty line that starts the second row: order 1 puts it, the first child, before
+   the subtitle and #agent-status, so neither can rise to the first row however narrow. */
+header::before {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
 }
 
-/* Only the title gives way; the logo and the subtitle keep their widths. */
-.header-left > * {
-    flex-shrink: 0;
-}
-
+/* Only the title gives way on the first row; it takes the space up to the first toggle. */
 #room-title {
-    flex-shrink: 1;
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -50,15 +50,21 @@ header .header-right {
 }
 
 #room-subtitle {
+    order: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+/* Out of flow, an empty subtitle takes neither space nor a gap before #agent-status. */
+#room-subtitle:empty {
+    position: absolute;
+}
+
 #agent-status {
     order: 1;
-    flex-basis: 100%;
+    flex: 1 1 0;
     max-width: none;
     min-width: 0;
 }

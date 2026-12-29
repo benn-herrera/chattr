@@ -77,9 +77,12 @@ part.
   `#channel-tabs` keeps its horizontal scrolling. `#channel-drawer-toggle` carries the class
   `active`, styled as `.settings-btn.active`, exactly while the drawer is open. `switchChannel` in
   `channels.js` closes the drawer when it changes the current channel.
-- **Header and composer at 360 CSS pixels:** `mobile.css` truncates `#room-subtitle` with an
-  ellipsis, `#room-title` is truncated as `#room-subtitle` is: it shrinks to the space its row
-  leaves and the rest is ellipsis. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
+- **Header and composer at 360 CSS pixels:** `mobile.css` keeps `#room-title` on the header's
+  first row, where it shrinks to the space the row leaves up to the first toggle, never narrower
+  than its first two glyphs, and the rest is ellipsis. A non-empty `#room-subtitle` leaves that
+  row for the second header row, the row `#agent-status` takes, where it sits at the row's start
+  beside `#agent-status` and is truncated with an ellipsis; `mobile.css` gives an empty
+  `#room-subtitle` no space. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
   and moves `#agent-status` to a horizontally scrolling second header row. It makes the mention
   toggles row, `#session-bar` and `#schedules-bar` fit the viewport width. It sizes the hit area
   of every tappable control, those inside the overlays and the job conversation included, to at

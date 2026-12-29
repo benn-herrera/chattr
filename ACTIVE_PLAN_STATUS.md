@@ -27,4 +27,4 @@
 | PBt9 | landed | expert | persistent | aa0e34f33fa4678ee |  |
 | PBt11 | landed | mechanical | persistent | ac359d6c61f096777 |  |
 | PBt12 | landed | mechanical | shipped | abaf6d3e320df4d92 af83d279509e88f18 |  |
-| PBt13 | in progress | expert | shipped | ae1d4f6bcd3ab0603 a7dc01372dac012b1 |  |
+| PBt13 | landed | expert | shipped | ae1d4f6bcd3ab0603 a7dc01372dac012b1 |  |

@@ -36,6 +36,8 @@ COUNTER = itertools.count(1)
 SENDER = f'probe {RUN}'
 DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
 ENGINES = [('chromium', 'Pixel 7'), ('webkit', 'iPhone 13')]
+# 40 characters, the server's cap on a room subtitle, so it arrives unaltered.
+FORTY = 'Forty glyphs of room text, to fill a row'
 
 # Measurement helpers only; nothing in the page is replaced.
 INIT_SCRIPT = r"""
@@ -205,81 +207,91 @@ def rect(page, selector):
     return page.locator(selector).first.evaluate('e => e.getBoundingClientRect().toJSON()')
 
 
-def title_metrics(page):
-    """The room title's box, its two-glyph width, and its overflow and text-overflow."""
-    return page.locator('#room-title').evaluate('''title => {
-        const range = document.createRange();
-        range.selectNodeContents(title.firstChild);
-        range.setEnd(title.firstChild, 2);
-        const style = getComputedStyle(title);
-        const rect = title.getBoundingClientRect();
-        return {
-            rect: rect.toJSON(),
-            twoGlyphs: range.getBoundingClientRect().width,
-            clientWidth: title.clientWidth,
-            overflow: title.scrollWidth > title.clientWidth,
-            textOverflow: style.textOverflow,
-            marginRight: parseFloat(style.marginRight) || 0,
-        };
-    }''')
-
-
-def title_header_controls(page):
-    """The visible header buttons outside .header-left, left to right, and the row's gap."""
-    return page.evaluate('''() => {
-        const header = document.querySelector('header');
-        const left = document.querySelector('.header-left');
-        const title = document.getElementById('room-title');
-        const controls = [...header.querySelectorAll('button')]
-            .filter(b => !left.contains(b) && phoneLayoutTest.visible(b))
-            .map(b => ({'right': b.getBoundingClientRect().right,
-                        'marginRight': parseFloat(getComputedStyle(b).marginRight) || 0,
-                        'rect': b.getBoundingClientRect().toJSON(),
-                        'what': phoneLayoutTest.describe(b)}))
+def header_text_metrics(page, selectors):
+    """In one read: each header text's box, two-glyph width and overflow styles, the visible
+    header controls outside .header-left, and the boxes the header's rows are judged by."""
+    return page.evaluate('''selectors => {
+        const t = phoneLayoutTest, px = v => parseFloat(v) || 0;
+        const box = el => el.getBoundingClientRect().toJSON();
+        const header = document.querySelector('header'), left = document.querySelector('.header-left');
+        const status = document.getElementById('agent-status');
+        const hs = getComputedStyle(header), ls = getComputedStyle(left);
+        const ctx = document.createElement('canvas').getContext('2d');
+        const texts = Object.fromEntries(selectors.map(selector => {
+            const el = document.querySelector(selector), style = getComputedStyle(el);
+            ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            return [selector, {
+                rect: box(el),
+                clientWidth: el.clientWidth,
+                twoGlyphs: ctx.measureText(el.textContent.slice(0, 2)).width,
+                overflow: el.scrollWidth > el.clientWidth,
+                textOverflow: style.textOverflow,
+                overflowX: style.overflowX,
+                marginRight: px(style.marginRight),
+            }];
+        }));
+        const controls = [...header.querySelectorAll('button, a, select')]
+            .filter(el => !el.closest('.header-left') && t.visible(el))
+            .map(el => ({rect: box(el), marginLeft: px(getComputedStyle(el).marginLeft),
+                         what: t.describe(el)}))
             .sort((a, b) => a.rect.left - b.rect.left);
         return {
+            texts,
             controls,
-            spacing: Math.max(parseFloat(getComputedStyle(left).columnGap) || 0,
-                              parseFloat(getComputedStyle(header).columnGap) || 0,
-                              parseFloat(getComputedStyle(title).marginRight) || 0),
-            titleMarginRight: parseFloat(getComputedStyle(title).marginRight) || 0,
+            status: box(status),
+            statusClientWidth: status.clientWidth,
+            logo: box(document.querySelector('.header-logo')),
+            contentStart: header.getBoundingClientRect().left + px(hs.borderLeftWidth)
+                + px(hs.paddingLeft),
+            columnGap: px(hs.columnGap),
+            leftSpacing: ls.display === 'contents' ? 0
+                : px(ls.paddingRight) + px(ls.borderRightWidth) + px(ls.marginRight),
         };
-    }''')
+    }''', list(selectors))
 
 
-def expect_title_stays_clear(page, what, floor=True):
-    """The four parts the room title meets: clear of the header's controls, whole enough,
-    ellipsized where it overflows, and ending at the row's own spacing."""
-    metrics, row = title_metrics(page), title_header_controls(page)
-    title = metrics['rect']
-    assert row['controls'], f'{what}: no visible header control outside .header-left'
-    for control in row['controls']:
-        box = control['rect']
-        overlap = (title['left'] < box['right'] - 0.5 and title['right'] > box['left'] + 0.5
-                   and title['top'] < box['bottom'] - 0.5 and title['bottom'] > box['top'] + 0.5)
-        assert not overlap, \
-            f'{what}: #room-title {title} intersects {control["what"]} {control["rect"]}'
-    if floor:
-        assert metrics['clientWidth'] >= metrics['twoGlyphs'], \
-            f'{what}: #room-title clientWidth {metrics["clientWidth"]} is under the width of its ' \
-            f'first two glyphs, {metrics["twoGlyphs"]}'
-    if metrics['overflow']:
-        assert metrics['textOverflow'] == 'ellipsis', \
-            f'{what}: #room-title overflows and its text-overflow is {metrics["textOverflow"]}'
-    first = row['controls'][0]
-    spacing = max(row['spacing'], row['titleMarginRight'], first['marginRight'])
-    gap = first['rect']['left'] - title['right']
+def expect_header_text_clear(page, metrics, selector, what):
+    """The parts a header text meets: inside the viewport, clear of the header's controls, whole
+    enough, ellipsized where it overflows, and, for the title, ending at its row's own spacing."""
+    text, vw = metrics['texts'][selector], width(page)
+    box = text['rect']
+    assert box['left'] >= -0.5 and box['right'] <= vw + 0.5, \
+        f'{what}: {selector} {box} is outside the viewport width {vw}'
+    assert metrics['controls'], f'{what}: no visible header control outside .header-left'
+    for control in metrics['controls']:
+        other = control['rect']
+        overlap = (box['left'] < other['right'] - 0.5 and box['right'] > other['left'] + 0.5
+                   and box['top'] < other['bottom'] - 0.5 and box['bottom'] > other['top'] + 0.5)
+        assert not overlap, f'{what}: {selector} {box} intersects {control["what"]} {other}'
+    assert text['clientWidth'] >= text['twoGlyphs'], \
+        f'{what}: {selector} clientWidth {text["clientWidth"]} is under the width of its first ' \
+        f'two glyphs, {text["twoGlyphs"]}'
+    if not text['overflow']:
+        return
+    assert text['textOverflow'] == 'ellipsis' and text['overflowX'] != 'visible', \
+        f'{what}: {selector} overflows with text-overflow {text["textOverflow"]} and ' \
+        f'overflow-x {text["overflowX"]}'
+    if selector != '#room-title':
+        return
+    following = [c for c in metrics['controls']
+                 if c['rect']['top'] < box['bottom'] and box['top'] < c['rect']['bottom']
+                 and c['rect']['left'] >= box['right'] - 0.5]
+    assert following, f'{what}: no visible header control follows #room-title {box} on its row'
+    first = following[0]
+    spacing = (text['marginRight'] + first['marginLeft'] + metrics['columnGap']
+               + metrics['leftSpacing'])
+    gap = first['rect']['left'] - box['right']
     assert gap <= spacing + 1, \
-        f'{what}: #room-title ends {gap}px short of {first["what"]}, ' \
-        f'beyond the row spacing {spacing}px'
+        f'{what}: #room-title ends {gap}px short of {first["what"]}, beyond the row spacing {spacing}px'
 
 
-def set_room_title(page, title):
-    """Sets the room title over the page's own socket and waits for #room-title to read it."""
-    with setup(f'the room title {title!r}'):
-        page.evaluate('''title => ws.send(JSON.stringify(
-            {type: 'update_settings', data: {title}}))''', title)
+def set_room_title(page, title, subtitle):
+    """Sets the room title and subtitle over the page's own socket and waits for both to read them."""
+    with setup(f'the room title {title!r} and subtitle {subtitle!r}'):
+        page.evaluate('''([title, subtitle]) => ws.send(JSON.stringify(
+            {type: 'update_settings', data: {title, subtitle}}))''', [title, subtitle])
         expect(page.locator('#room-title')).to_have_text(title)
+        expect(page.locator('#room-subtitle')).to_have_text(subtitle)
 
 
 def width(page):
@@ -449,6 +461,35 @@ def set_channel_setting(page, mode):
         expect(page.locator('#settings-bar')).to_be_hidden()
 
 
+@contextmanager
+def registered_agent(page, url):
+    """Registers a `claude` instance for the block, yielding its name and token, and deregisters it."""
+    registered = page.request.post(
+        f'{url}/api/register', data={'base': 'claude', 'label': None},
+        headers={'Content-Type': 'application/json'})
+    if registered.status != 200:
+        raise SetupError(f'/api/register returned {registered.status}: {registered.text()}')
+    agent = registered.json()
+    failed = True
+    try:
+        yield agent['name'], agent['token']
+        failed = False
+    finally:
+        deregistered = page.request.post(
+            f'{url}/api/deregister/{agent["name"]}',
+            headers={'Authorization': f'Bearer {agent["token"]}'})
+        if deregistered.status != 200 and not failed:
+            raise SetupError(f'/api/deregister returned {deregistered.status}: {deregistered.text()}')
+
+
+def send_heartbeat(page, url, name, token):
+    """Keeps the registered instance alive past the server's crash timeout."""
+    response = page.request.post(f'{url}/api/heartbeat/{name}',
+                                 headers={'Authorization': f'Bearer {token}'})
+    if response.status != 200:
+        raise SetupError(f'/api/heartbeat returned {response.status}: {response.text()}')
+
+
 # --- Checks -------------------------------------------------------------------
 
 def portrait_chat_fits_and_works(run):
@@ -471,10 +512,39 @@ def portrait_chat_fits_and_works(run):
         status, logo = rect(page, '#agent-status'), rect(page, '.header-logo')
         assert status['top'] >= logo['bottom'], f'{at}: #agent-status top {status["top"]} is above the logo bottom {logo["bottom"]}'
         if size == (360, 780):
-            expect_title_stays_clear(page, f'{at}: the default title')
-            set_room_title(page, 'The room title written to fill forty glyphs')
-            expect_title_stays_clear(page, f'{at}: the 40-glyph title', floor=False)
-            set_room_title(page, 'agentchattr')
+            with registered_agent(page, run.url) as (name, token):
+                with setup(f'the status pill of {name}'):
+                    expect(page.locator(f'#status-{name}')).to_be_visible()
+                try:
+                    for title, subtitle in (('agentchattr', ''), ('agentchattr', FORTY), (FORTY, FORTY)):
+                        send_heartbeat(page, run.url, name, token)
+                        set_room_title(page, title, subtitle)
+                        state = f'{at}, title {title!r}, subtitle {subtitle!r}'
+                        metrics = header_text_metrics(page, ('#room-title', '#room-subtitle'))
+                        status, logo = metrics['status'], metrics['logo']
+                        sub = metrics['texts']['#room-subtitle']['rect']
+                        start = metrics['contentStart']
+                        assert status['top'] >= logo['bottom'], \
+                            f'{state}: #agent-status top {status["top"]} is above the logo bottom {logo["bottom"]}'
+                        if subtitle:
+                            assert sub['top'] >= logo['bottom'], \
+                                f'{state}: #room-subtitle top {sub["top"]} is above the logo bottom {logo["bottom"]}'
+                            assert status['top'] < sub['bottom'] - 0.5 and sub['top'] < status['bottom'] - 0.5, \
+                                f'{state}: #room-subtitle {sub} and #agent-status {status} share no row'
+                            assert abs(sub['left'] - start) <= 0.5, \
+                                f'{state}: #room-subtitle left {sub["left"]} is not at the header content start {start}'
+                            assert status['left'] >= sub['right'] - 0.5, \
+                                f'{state}: #agent-status left {status["left"]} is before the #room-subtitle right {sub["right"]}'
+                        assert metrics['statusClientWidth'] >= 1, \
+                            f'{state}: #agent-status clientWidth is {metrics["statusClientWidth"]}'
+                        if not subtitle:
+                            assert abs(status['left'] - start) <= 0.5, \
+                                f'{state}: #agent-status left {status["left"]} is not at the header content start {start}'
+                        expect_header_text_clear(page, metrics, '#room-title', state)
+                        if subtitle:
+                            expect_header_text_clear(page, metrics, '#room-subtitle', state)
+                finally:
+                    set_room_title(page, 'agentchattr', '')
         assert_inside(page, page.locator('#input'), f'{at}: #input')
         assert_inside(page, page.locator('#send'), f'{at}: #send')
         message = send_message(page)
@@ -971,15 +1041,8 @@ def desktop_unchanged(run):
 
 def mention_toggle_hover_differs_from_active(run):
     page = run.page()
-    registered = page.request.post(
-        f'{run.url}/api/register', data={'base': 'claude', 'label': None},
-        headers={'Content-Type': 'application/json'})
-    if registered.status != 200:
-        raise SetupError(f'/api/register returned {registered.status}: {registered.text()}')
-    agent = registered.json()
-    failed = True
-    try:
-        toggle = page.locator(f'.mention-toggle[data-agent="{agent["name"]}"]')
+    with registered_agent(page, run.url) as (name, _):
+        toggle = page.locator(f'.mention-toggle[data-agent="{name}"]')
         expect(toggle).to_be_visible()
         if toggle.evaluate('el => el.classList.contains("active")'):
             raise SetupError('no inactive .mention-toggle on the page')
@@ -1006,18 +1069,11 @@ def mention_toggle_hover_differs_from_active(run):
         active = reading()
         for variable in ('--border-strong', '--text'):
             if active['borderColor'] == resolved(variable):
-                raise SetupError(f'agent colour equals {variable} for {agent["name"]}')
+                raise SetupError(f'agent colour equals {variable} for {name}')
         assert hovered['borderColor'] != active['borderColor'], \
             "hovered inactive toggle's borderColor equals the active toggle's"
         assert hovered['color'] != active['color'], \
             "hovered inactive toggle's color equals the active toggle's"
-        failed = False
-    finally:
-        deregistered = page.request.post(
-            f'{run.url}/api/deregister/{agent["name"]}',
-            headers={'Authorization': f'Bearer {agent["token"]}'})
-        if deregistered.status != 200 and not failed:
-            raise SetupError(f'/api/deregister returned {deregistered.status}: {deregistered.text()}')
 
 
 def in_delete_mode(page):
