@@ -87,6 +87,7 @@ function handleRuleEvent(action, rule) {
 }
 
 function toggleRulesPanel() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('rules-panel');
     window._preserveScroll(() => {
         const panel = document.getElementById('rules-panel');
         panel.classList.toggle('hidden');

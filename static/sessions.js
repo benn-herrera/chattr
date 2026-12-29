@@ -380,6 +380,7 @@ function buildSessionCastEditor(tmpl, cast, assignees) {
 // ---------------------------------------------------------------------------
 
 function showSessionLauncher() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('session-launcher-modal');
     let existing = document.getElementById('session-launcher-modal');
     if (existing) existing.remove();
 

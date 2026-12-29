@@ -16,6 +16,7 @@ the script exit 1, after every check has run.
 """
 import argparse
 import itertools
+import re
 import sys
 import uuid
 from contextlib import contextmanager
@@ -348,12 +349,25 @@ def breakpoint_has_one_value(run):
     expect(page.locator('#rules-panel'), 'at 768: the rules panel opens').to_be_visible()
 
     page.set_viewport_size({'width': 767, 'height': page.viewport_size['height']})
-    for selector in ('#jobs-panel', '#rules-panel'):
-        assert not spans_viewport(page, selector), f'after crossing to 767: {selector} spans the viewport'
-    assert_spans(page, '#timeline', 'after crossing to 767: the timeline')
-    for selector in ('#jobs-toggle', '#rules-toggle'):
-        expect(page.locator(selector), f'after crossing to 767: {selector} is not active').not_to_have_class(
-            r'.*\bactive\b.*')
+    try:
+        page.wait_for_function(
+            """() => {
+                const w = window.innerWidth;
+                const spans = id => {
+                    const e = document.getElementById(id), r = e.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'
+                        && Math.abs(r.left) <= 1 && Math.abs(r.width - w) <= 1;
+                };
+                const active = id => document.getElementById(id).classList.contains('active');
+                return !spans('jobs-panel') && !spans('rules-panel') && spans('timeline')
+                    && !active('jobs-toggle') && !active('rules-toggle');
+            }""",
+            timeout=2000)
+    except PlaywrightTimeoutError:
+        rects = {s: rect(page, s) for s in ('#jobs-panel', '#rules-panel', '#timeline')}
+        classes = {s: page.locator(s).get_attribute('class') for s in ('#jobs-toggle', '#rules-toggle')}
+        raise AssertionError(f'after crossing to 767: overlays not closed; rectangles {rects}; '
+                             f'toggle classes {classes}') from None
 
 
 def composer_above_the_keyboard(run):
@@ -414,7 +428,7 @@ def assert_overlay_open(page, opener, panel):
     expect(page.locator(panel).first, f'{panel} opens from {opener}').to_be_visible()
     if opener in FULL_WIDTH_OPENERS:
         assert_spans(page, panel)
-        expect(page.locator(opener), f'{opener} is active while {panel} is open').to_have_class(r'.*\bactive\b.*')
+        expect(page.locator(opener), f'{opener} is active while {panel} is open').to_have_class(re.compile(r'\bactive\b'))
         return
     assert_inside(page, page.locator(panel).first, panel)
     if panel == '#help-guide':
@@ -432,7 +446,7 @@ def assert_overlay_closed(page, opener, panel):
     expect(page.locator(panel).first, f'{panel} is closed').to_be_hidden()
     if opener in FULL_WIDTH_OPENERS:
         expect(page.locator(opener), f'{opener} is not active once {panel} is closed').not_to_have_class(
-            r'.*\bactive\b.*')
+            re.compile(r'\bactive\b'))
 
 
 def panels_are_one_at_a_time_overlays(run):
@@ -482,9 +496,16 @@ def channel_drawer(run):
     assert_spans(page, '#timeline', 'with the drawer closed, the timeline')
     press(page.locator('#channel-drawer-toggle'))
     expect(page.locator('#channel-sidebar'), 'the drawer opens').to_be_visible()
-    press(page.locator('#channel-sidebar .channel-sidebar-row[data-channel="general"] .channel-sidebar-row-label'))
+    current = page.evaluate('window.activeChannel')
+    press(page.locator(f'#channel-sidebar .channel-sidebar-row[data-channel="{current}"] .channel-sidebar-row-label'))
+    expect(page.locator('#channel-sidebar'), "tapping the current channel's row leaves the drawer open").to_be_visible()
+    rows = page.locator('#channel-sidebar .channel-sidebar-row:visible')
+    other = next((c for c in (rows.nth(i).get_attribute('data-channel') for i in range(rows.count())) if c != current), None)
+    if other is None:
+        raise SetupError('the drawer shows no channel other than the current one')
+    press(page.locator(f'#channel-sidebar .channel-sidebar-row[data-channel="{other}"] .channel-sidebar-row-label'))
     expect(page.locator('#channel-sidebar'), 'choosing a channel closes the drawer').to_be_hidden()
-    assert page.evaluate('window.activeChannel') == 'general', 'general is not the current channel'
+    assert page.evaluate('window.activeChannel') == other, f'{other} is not the current channel'
 
 
 def touch_targets(run):

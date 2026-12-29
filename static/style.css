@@ -356,6 +356,11 @@ header h1 {
     background: rgba(124, 58, 237, 0.12);
 }
 
+/* The channel drawer's menu button; mobile.css shows it in the phone layout. */
+#channel-drawer-toggle {
+    display: none;
+}
+
 /* --- Shared close / dismiss button --- */
 
 /* Inline dismiss buttons (reply cancel, todo remove) */

@@ -336,6 +336,9 @@ function init() {
 
     window.visualViewport.addEventListener('resize', syncVisibleHeight);
     syncVisibleHeight();
+    window.phoneLayoutQuery.addEventListener('change', (e) => {
+        if (e.matches) closeOtherPanels(null);
+    });
 
     // Dismiss channel edit controls when clicking outside channel bar
     document.addEventListener('click', (e) => {
@@ -2275,6 +2278,7 @@ function applySettings(data) {
 }
 
 function toggleSettings() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('settings-bar');
     const bar = document.getElementById('settings-bar');
     bar.classList.toggle('hidden');
     document.getElementById('settings-toggle').classList.toggle('active', !bar.classList.contains('hidden'));
@@ -3380,6 +3384,7 @@ function handleDeleteBroadcast(ids) {
 }
 
 function togglePinsPanel() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('pins-panel');
     _preserveScroll(() => {
         const panel = document.getElementById('pins-panel');
         panel.classList.toggle('hidden');
@@ -3981,6 +3986,7 @@ function showScheduleConfirmation() {
 
 function toggleSchedulePopover(e) {
     if (e) e.stopPropagation();
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('schedule-popover');
     const pop = document.getElementById('schedule-popover');
     if (!pop) return;
     const opening = pop.classList.contains('hidden');
@@ -4001,6 +4007,39 @@ function toggleSchedulePopover(e) {
 function closeSchedulePopover() {
     const pop = document.getElementById('schedule-popover');
     if (pop) pop.classList.add('hidden');
+}
+
+// --- Phone layout overlays ---
+
+const PANEL_TOGGLES = {
+    'jobs-panel': 'jobs-toggle',
+    'rules-panel': 'rules-toggle',
+    'pins-panel': 'pins-toggle',
+    'settings-bar': 'settings-toggle',
+};
+
+/** Closes every open overlay but the one whose element id is `except` (null closes them all). */
+function closeOtherPanels(except) {
+    for (const [panel, toggle] of Object.entries(PANEL_TOGGLES)) {
+        if (panel === except) continue;
+        document.getElementById(panel).classList.add('hidden');
+        document.getElementById(toggle).classList.remove('active');
+    }
+    if (except !== 'channel-sidebar') setChannelDrawerOpen(false);
+    if (except !== 'schedule-popover') closeSchedulePopover();
+    if (except !== 'session-launcher-modal') document.getElementById('session-launcher-modal')?.remove();
+    // closeHelp focuses the job composer, which would raise the on-screen keyboard.
+    if (except !== 'help-guide' && _helpOpen) closeHelp();
+}
+
+function setChannelDrawerOpen(open) {
+    document.getElementById('channel-sidebar').classList.toggle('drawer-open', open);
+    document.getElementById('channel-drawer-toggle').classList.toggle('active', open);
+}
+
+function toggleChannelDrawer() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('channel-sidebar');
+    setChannelDrawerOpen(!document.getElementById('channel-sidebar').classList.contains('drawer-open'));
 }
 
 function stepNumInput(id, delta) {
@@ -4849,6 +4888,7 @@ var _helpMode = null; // 'anchored' or 'stacked'
 
 function openHelp() {
     closeHelp();
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('help-guide');
     _helpOpen = true;
 
     var cardDefs = _helpCardDefs();
@@ -4881,6 +4921,8 @@ function _helpKeyHandler(e) {
 }
 
 window.toggleHelp = toggleHelp;
+window.setChannelDrawerOpen = setChannelDrawerOpen;
+window.toggleChannelDrawer = toggleChannelDrawer;
 window.closeHelp = closeHelp;
 
 // Auto-show on first visit

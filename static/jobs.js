@@ -361,6 +361,7 @@ function clearJobReplyTarget(event) {
 // ---------------------------------------------------------------------------
 
 function toggleJobsPanel() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('jobs-panel');
     window._preserveScroll(() => {
         const panel = document.getElementById('jobs-panel');
         panel.classList.toggle('hidden');

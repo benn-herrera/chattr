@@ -442,8 +442,38 @@ static/sessions.js:382:function showSessionLauncher() {
   listener on `window.phoneLayoutQuery`.
 - `static/jobs.js` `toggleJobsPanel`, `static/rules-panel.js` `toggleRulesPanel`,
   `static/sessions.js` `showSessionLauncher`: the guarded call.
-- `static/channels.js` `switchChannel`: closes the drawer when the current channel changes.
-
+- `static/channels.js` `switchChannel`: closes the drawer only when it changes the current
+  channel, after its early return `if (name === window.activeChannel) return;`
+  (`static/channels.js:423` at HEAD, from `git show HEAD:static/channels.js | command grep -n
+  'name === window.activeChannel) return'`), so tapping the current channel's row leaves the
+  drawer open. The row `onclick` in `_channelRow` keeps its guard
+  `if (name !== window.activeChannel) switchChannel(name);` (`static/channels.js:297` at HEAD,
+  from `git show HEAD:static/channels.js | command grep -n 'if (name !== window.activeChannel)
+  switchChannel'`). A tree that drops that guard, or closes the drawer before the early return,
+  is restored to this.
+- `tests/browser/phone_layout.py`, three test fixes, no other check changing:
+  - the class assertions `not_to_have_class(r'.*\bactive\b.*')` in `breakpoint_has_one_value`
+    and `assert_overlay_closed`, and `to_have_class(r'.*\bactive\b.*')` in `assert_overlay_open`
+    (from `command grep -n 'have_class' tests/browser/phone_layout.py`: lines 355, 417, 434),
+    become `re.compile(r'\bactive\b')`, with `import re` added: Playwright's Python API matches
+    a `str` against the whole class attribute, never as a pattern, so the `to_have_class` call
+    can never pass and the `not_to_have_class` calls pass whatever the page does;
+  - `breakpoint_has_one_value`, after `page.set_viewport_size` to 767: the post-crossing
+    conditions (neither panel spans the viewport, the timeline spans it, neither toggle carries
+    `active`) are polled for together, up to 2 seconds in all, as the "Breakpoint has one value"
+    check's `**TEST:**` text states, a timeout raising `AssertionError` with the `#jobs-panel`,
+    `#rules-panel` and `#timeline` rectangles and the two toggles' `class` attributes read after
+    the timeout, as `expect_both_inside` does; the two toggle-class assertions, already
+    `re.compile(r'\bactive\b')` per the bullet above, take `timeout=2000` or move into the same
+    `wait_for_function`;
+  - `channel_drawer`: after the `'the drawer opens'` `to_be_visible` assertion
+    (`phone_layout.py:484`) and before the row tap at `phone_layout.py:485`, `press` on
+    `#channel-sidebar .channel-sidebar-row[data-channel="<window.activeChannel>"]
+    .channel-sidebar-row-label`, then `expect(page.locator('#channel-sidebar')).to_be_visible()`,
+    asserting that tapping the current channel's row leaves the drawer open; the tap on the
+    `general` row (`phone_layout.py:485`) and the `window.activeChannel == 'general'` assertion
+    after it become a tap on a channel that is not current and an assertion that that channel
+    becomes current, as the "Channel drawer" check's `**TEST:**` text states.
 Failure to observe first: P6's run shows the four checks failing; observe "Panels are
 one-at-a-time overlays" still failing once the `mobile.css` panel rules exist but before
 `closeOtherPanels` is called from the openers.

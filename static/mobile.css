@@ -68,3 +68,48 @@ footer {
 .schedules-bar-summary {
     flex-wrap: wrap;
 }
+
+/* --- Panels: full width below the header, over the timeline --- */
+
+#content-area {
+    position: relative;
+}
+
+/* !important outranks the widths the resize grips and the stored sidebar width set inline. */
+#jobs-panel,
+#rules-panel,
+#pins-panel,
+#settings-bar,
+#channel-sidebar {
+    --panel-w: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+
+#jobs-panel,
+#rules-panel,
+#channel-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    border-right: none;
+}
+
+#jobs-panel.hidden,
+#rules-panel.hidden,
+#channel-sidebar:not(.drawer-open) {
+    display: none;
+}
+
+.jobs-grip,
+.rules-grip,
+.channel-sidebar-grip {
+    display: none;
+}
+
+body.channels-in-sidebar #channel-drawer-toggle {
+    display: flex;
+}

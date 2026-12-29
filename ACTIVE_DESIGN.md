@@ -294,7 +294,12 @@ contains those points; `bounding_box()` would not see a hit area a pseudo-elemen
   pixels wide, the jobs panel opens beside the timeline, and opening the rules panel leaves both
   open. Resizing the viewport from there to 767 CSS pixels wide closes both: neither panel spans
   the viewport, the timeline spans it, and neither `#jobs-toggle` nor `#rules-toggle` carries
-  `active`. Oracle: SPEC's 48em breakpoint. Fails on: a
+  `active`. These conditions are polled for together after the resize, up to 2 seconds in all,
+  the bound `press` and `expect_opacity` use, and never read once after a fixed sleep: the `change`
+  listener on `window.phoneLayoutQuery` runs a frame or more after the resize. A condition still
+  false at the bound is a product failure, reported with the `#jobs-panel`, `#rules-panel` and
+  `#timeline` rectangles and the two toggles' `class` attributes read after the timeout.
+  Oracle: SPEC's 48em breakpoint. Fails on: a
   script constant or a second stylesheet query that disagrees with the `#mobile-css` link's
   `media` attribute, or a crossing into the phone layout that leaves two overlays open.
 - **Composer above the keyboard (new):** shows SPEC "Composer and on-screen keyboard". Setup: a
@@ -342,11 +347,17 @@ contains those points; `bounding_box()` would not see a hit area a pseudo-elemen
   `clientWidth`; eight created without that is a setup error. Then `#channel-tabs`' right edge lies
   inside the viewport, the document does not scroll horizontally and `#channel-drawer-toggle` is
   not visible. With the setting then switched to Sidebar, `#channel-drawer-toggle` opens
-  `#channel-sidebar` as the drawer. Choosing `general`
-  there closes the drawer and makes `general` the current channel. Oracle: the tab bar's own scroll
-  geometry and `window.activeChannel`. Fails on: tabs that wrap or are clipped instead of
-  scrolling, a menu button shown with the top bar, a sidebar that keeps its desktop column, or a
-  drawer left open after the channel is chosen.
+  `#channel-sidebar` as the drawer. With the drawer open, tapping the current channel's row, the
+  label of `#channel-sidebar .channel-sidebar-row[data-channel="<window.activeChannel>"]`, leaves
+  `#channel-sidebar` visible. Then, choosing there a channel that is not current, the first visible
+  `.channel-sidebar-row` whose `data-channel` differs from `window.activeChannel` read before the
+  tap, closes the drawer and makes that channel the current channel. The check does not assume
+  which channel is current: on the shared server, channels other checks created may already
+  overflow the tab bar, and then the check creates none and `general` stays current. Oracle: the
+  tab bar's own scroll geometry and `window.activeChannel`. Fails on: tabs that wrap or are clipped
+  instead of scrolling, a menu button shown with the top bar, a sidebar that keeps its desktop
+  column, or a drawer left open after the channel is chosen, or a drawer closed by a tap on the
+  current channel's row.
 - **Touch targets (new):** shows SPEC "Touch targets". At 360 CSS pixels wide, with setup a channel
   (current), a message with a code block, a job, a job message and the channel setting on Sidebar,
   every control below passes the hit test: every visible button, link and select in the header, in
