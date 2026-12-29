@@ -41,8 +41,9 @@ tests and the checkpoint gate that binds them.
   --format= $c | command grep -c static/index.html; done` prints 0, 1, 1, 1).
 - **Order:** P1, P1b, P2, P3 run in sequence. P4 shares no file with any other package and may run
   beside P1–P3. P5 follows P3. P6 follows P4 and P5; P7 and P8 follow P6 in that order, one at a
-  time: they share `static/mobile.css`, `static/chat.js` and `static/index.html`. P9 follows P8 and
-  the owner's manual iPhone check.
+  time: they share `static/mobile.css`, `static/chat.js` and `static/index.html`. P7b follows P8:
+  it shares `static/mobile.css`, `static/index.html` and `tests/browser/phone_layout.py` with P7
+  and P8. P9 follows P7b and the owner's manual iPhone check.
 - **Expected red between packages:** from P5 until P8 lands, `just test-browser` fails on the
   `phone_layout.py` checks the later packages make pass. Each package's done-line names the checks
   it leaves failing. No checkpoint commit is made between P5 and P8.
@@ -582,12 +583,64 @@ controls" still failing once the `(hover: none)` blocks exist but before the lis
 Done-line: `just test-browser` passes, every `phone_layout.py` check and `voice_typing.py`
 included, and `just test` passes.
 
+## P7b Pins panel and settings bar over the timeline
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+Precondition: P8 landed.
+
+Implements, from the same Code delta entry, the pins panel's and the settings bar's part of the
+ARCHITECTURE.md bullet "Panels as overlays", which P7 left unmet, and the sentences of the
+"Panels are one-at-a-time overlays" check that begin "Each time the pins panel or the settings
+bar opens". On the phone layout both panels stay in `#app`'s flex column above
+`#content-area`, so opening either pushes `#timeline` down. `#app` is `display: flex;
+flex-direction: column` (`static/style.css:143`), and its children, from `command grep -nE
+'<header|<footer|id="(settings-bar|pins-panel|channel-bar|session-bar|content-area|scroll-anchor)"'
+static/index.html`, run `header` (15), `#settings-bar` (67), `#pins-panel` (156),
+`#channel-bar` (163), `#session-bar` (175), `#content-area` (187), `#scroll-anchor` (259),
+`footer` (261). The jobs, rules and channel panels already overlay, positioned inside
+`#content-area`.
+
+Scope:
+
+- `tests/browser/phone_layout.py`, in `panels_are_one_at_a_time_overlays`: after
+  `run.page(360)`, the top of `#timeline`'s bounding box is read once; each time `#pins-panel` or
+  `#settings-bar` opens, in both of the check's loops, after `assert_overlay_open` for it, the
+  conditions the check's text states are polled for together with one `page.wait_for_function`,
+  `timeout=2000`, a timeout raising `AssertionError` with the `header`, panel and `#timeline`
+  rectangles and the visible viewport's bottom read after the timeout, as `expect_both_inside`
+  does, and once more for `#settings-bar` on `run.page(360, 480)`. The other panels' assertions do
+  not change, and nothing else in the file changes.
+- `static/mobile.css`: `#pins-panel` and `#settings-bar` no longer each holding a row of `#app`'s
+  column above `#content-area`, placed below the header at the full viewport width, painted over
+  `#timeline`, each with its bottom inside the visible viewport, the settings bar's content beyond
+  that scrolling inside the bar. `style.css`'s `max-height: 500px` on `#settings-bar`
+  (`static/style.css:403`) is capped so the bar's bottom stays inside the visible viewport: on a
+  visible viewport shorter than the header plus 500px, the uncapped bar's bottom would fall
+  off-screen.
+  Neither panel covers a header control: `press`'s centre assertion on `#pins-toggle` and
+  `#settings-toggle` catches one that does. An absolutely positioned child
+  of a flex container takes its static position as the container's sole item (CSS Flexible Box
+  Layout Level 1, §4.1), so `position: absolute` with no `top` puts the panel over the header.
+  The existing phone rules for `#settings-bar` and `#settings-bar.hidden, #pins-panel.hidden`
+  stay in force. `static/style.css` does not change: the desktop layout keeps both panels in the
+  flow.
+- `static/index.html`: the `mobile.css` `?v=` bump (`?v=4` at line 10 from `command grep -n
+  'mobile.css?v=' static/index.html`).
+
+Failure to observe first: with the `phone_layout.py` edit made and `static/mobile.css`
+unchanged, `just test-browser` reports "Panels are one-at-a-time overlays" failing in both
+engines on `#pins-panel`, `#timeline`'s top below where it was read at load.
+
+Done-line: the checkpoint gate passes: `just test`, `just test-browser` (every
+`phone_layout.py` check and `voice_typing.py` included), `just devpro-check-plan`.
+
 ## P9 Post-plan review
 
 Lifetime: persistent. Rating: expert. Agent: the post-plan reviewers below.
 
-Precondition: P8 landed, and the owner's manual check on a real iPhone in Safari, against a server
-built from P8's commit that the phone can reach: focus the main composer, then a job
+Precondition: P7b landed, and the owner's manual check on a real iPhone in Safari, against a
+server built from P7b's commit that the phone can reach: focus the main composer, then a job
 conversation's composer, and confirm each sits directly above the on-screen keyboard with the
 newest message visible. This is the only coverage of the `--visible-height` path the design names.
 The owner's result is recorded in the review document; a failure is a finding.

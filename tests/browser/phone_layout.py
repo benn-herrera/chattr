@@ -459,6 +459,35 @@ def assert_overlay_open(page, opener, panel):
                 f'help card {i} overlaps the one before it'
 
 
+def expect_over_timeline(page, panel, timeline_top):
+    """Waits briefly for the panel to lie over the timeline, which stays at timeline_top."""
+    try:
+        page.wait_for_function(
+            """([selector, top]) => {
+                const panel = document.querySelector(selector);
+                const r = panel.getBoundingClientRect();
+                const header = document.querySelector('header').getBoundingClientRect();
+                const timeline = document.getElementById('timeline').getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return Math.abs(timeline.top - top) <= 0.5
+                    && r.top >= header.bottom - 0.5
+                    && r.bottom <= visualViewport.offsetTop + visualViewport.height + 0.5
+                    && !!hit && panel.contains(hit)
+                    && panel.getAnimations().length === 0
+                    && phoneLayoutTest.opacity(panel) > 0;
+            }""",
+            arg=[panel, timeline_top], timeout=2000)
+    except PlaywrightTimeoutError:
+        state = page.evaluate(
+            """(selector) => Object.assign(Object.fromEntries(
+                ['header', selector, '#timeline'].map(s => [s,
+                    document.querySelector(s).getBoundingClientRect().toJSON()])),
+                {'visible viewport bottom': visualViewport.offsetTop + visualViewport.height})""",
+            panel)
+        raise AssertionError(f'{panel} does not lie over the timeline, whose top was '
+                             f'{timeline_top}: {state}') from None
+
+
 def assert_overlay_closed(page, opener, panel):
     expect(page.locator(panel).first, f'{panel} is closed').to_be_hidden()
     if opener in FULL_WIDTH_OPENERS:
@@ -469,12 +498,16 @@ def assert_overlay_closed(page, opener, panel):
 def panels_are_one_at_a_time_overlays(run):
     page = run.page(360)
     history = page.evaluate('history.length')
+    over_timeline = ('#pins-panel', '#settings-bar')
+    timeline_top = rect(page, '#timeline')['top']
     overlays = [(opener, panel) for opener, panel in FULL_WIDTH_PANELS] + \
                [(opener, panel) for opener, panel, _ in CONTAINED_OVERLAYS[:2]]
     previous = None
     for opener, panel in overlays:
         press(page.locator(opener))
         assert_overlay_open(page, opener, panel)
+        if panel in over_timeline:
+            expect_over_timeline(page, panel, timeline_top)
         if previous:
             assert_overlay_closed(page, *previous)
         previous = (opener, panel)
@@ -484,6 +517,8 @@ def panels_are_one_at_a_time_overlays(run):
     for opener, panel in FULL_WIDTH_PANELS + [(o, p) for o, p, _ in CONTAINED_OVERLAYS]:
         press(page.locator(opener))
         assert_overlay_open(page, opener, panel)
+        if panel in over_timeline:
+            expect_over_timeline(page, panel, timeline_top)
         close = closers.get(opener)
         if close:
             close(page)
@@ -492,6 +527,11 @@ def panels_are_one_at_a_time_overlays(run):
         assert_overlay_closed(page, opener, panel)
         assert_spans(page, '#timeline', f'the timeline after closing {panel}')
     assert page.evaluate('history.length') == history, 'an overlay added a history entry'
+
+    short = run.page(360, 480)
+    timeline_top = rect(short, '#timeline')['top']
+    press(short.locator('#settings-toggle'))
+    expect_over_timeline(short, '#settings-bar', timeline_top)
 
 
 def channel_drawer(run):

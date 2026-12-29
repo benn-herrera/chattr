@@ -350,11 +350,39 @@ contains those points; `bounding_box()` would not see a hit area a pseudo-elemen
   control loses `active`. Tapping the control again closes each of the five full-width panels and
   the schedule popover; the session launcher closes from its dialog's close button and the help
   guide from `.hg-modal-close`. After each close the timeline spans the viewport width again.
-  `history.length` stays unchanged throughout. Oracle: viewport geometry, the controls' `active`
-  class and the starting `history.length`. Fails on: a panel left at its desktop width beside a
-  zero-width timeline, two overlays open at once, a control left showing `active` after another
-  overlay closed its panel, help cards anchored or overlapping, or an overlay that adds a history
-  entry.
+  Each time the pins panel or the settings bar opens, it lies over the timeline, which does not
+  move: the top of `#timeline`'s `getBoundingClientRect()` is within half a CSS pixel of the top
+  read once after the page loads, before any overlay opens; the panel's top is no more than half a
+  CSS pixel above the bottom of `header`, and its bottom no more than half a CSS pixel below the
+  bottom of the visible viewport, `visualViewport.offsetTop + visualViewport.height`, which
+  `#app`'s bottom never passes, since the phone layout sets `#app`'s height to
+  `min(var(--visible-height, 100dvh), 100dvh)` and `chat.js` sets `--visible-height` to
+  `visualViewport.height`;
+  `document.elementFromPoint` at the centre of the panel's bounding
+  box returns the panel or a descendant of it; the panel's `getAnimations()` is empty; and its
+  effective opacity, `phoneLayoutTest.opacity`, is above 0. These conditions are polled for
+  together after the tap that opens the panel, up to 2 seconds in all, and never read once after
+  a fixed sleep. The settings bar's conditions are polled once more on a page loaded at 360 by 480
+  CSS pixels, where the header plus the bar's 500px max-height passes the viewport's bottom. A
+  condition still false at the bound is a product failure, reported with the
+  `header`, panel and `#timeline` rectangles and the visible viewport's bottom read after the
+  timeout. Polled together, they cannot pass on a panel read before it has opened: a panel of zero
+  height fails the hit at its centre, a panel still growing has a running animation, and a panel
+  of any height that pushes the timeline fails the top. The phone layout opens the settings bar at
+  once, with no transition and `display: none` while it is `.hidden`, and scrolls the bar inside
+  itself (`overflow-y: auto`), so with its bottom inside the visible viewport every control in the
+  bar stays reachable by scrolling the bar; `#pins-panel` already scrolls inside itself
+  (`overflow-y: auto`, `static/style.css`). `history.length` stays unchanged throughout. Oracle:
+  viewport geometry, the controls'
+  `active` class, the starting `history.length`, and SPEC's "open below the header at the full
+  viewport width, over the timeline" and "reach and use every panel". Fails on: a panel left at
+  its desktop width beside a zero-width timeline, two overlays open at once, a control left
+  showing `active` after another overlay closed its panel, help cards anchored or overlapping, an
+  overlay that adds a history entry, the pins panel or settings bar left in the page's flow above
+  `#content-area` so that opening it pushes the timeline down, one placed over the header, painted
+  under the timeline or left at opacity 0, the pins panel or settings bar with its bottom past the
+  bottom of the visible viewport, or a panel that grows open through a transition and ends past the
+  bottom of the visible viewport.
 - **Channel drawer (new):** shows SPEC "Channel list". With the setting on Top bar, channels are
   created as the setup states, one at a time, until `#channel-tabs`' `scrollWidth` exceeds its
   `clientWidth`; eight created without that is a setup error. Then `#channel-tabs`' right edge lies
