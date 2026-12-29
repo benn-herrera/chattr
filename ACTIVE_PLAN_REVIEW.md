@@ -65,8 +65,11 @@ W2 below is what that gap let through unverified.
 - **Why it matters:** SPEC.md "Composer and on-screen keyboard" keeps pinch zoom available, and
   ARCHITECTURE.md "Visible viewport height" says the property tracks the area above the keyboard. A
   zoom is not a keyboard.
-- **Fix:** set the property from `visualViewport.height * visualViewport.scale`, or skip the update
-  while `visualViewport.scale > 1`. Verify with the keyboard on a real device.
+- **Fix:** set the property from `visualViewport.height * visualViewport.scale`, the visible height
+  in unscaled CSS px, which leaves the page's height unchanged at a zoom (the owner's ruling,
+  claude-2 msg 332); skipping the update while `visualViewport.scale > 1` is rejected, since a
+  user who zooms in and then opens the keyboard would see the composer go under it. Verify with
+  the keyboard on a real device.
 
 ### W3: the header title draws under the header's own buttons
 
@@ -146,8 +149,7 @@ W2 below is what that gap let through unverified.
   :5–6 and :8–9 name rejected alternatives and give rationale; :55–56 and :64–66 give reasons where
   outcomes belong; "their item" and "elsewhere" are used before they are defined.
 - **Fix:** the reviewer's replacement wording for each, which settles the reading in the code's
-  favour. Whether SPEC names the always-accepted hosts or leaves them to "every configuration" is
-  the owner's call.
+  favour.
 
 ### W8: CONVENTIONS.md and ARCHITECTURE.md each hold text the other should
 
@@ -205,7 +207,7 @@ W2 below is what that gap let through unverified.
   focuses nothing; P7's `_helpOpen` guard prevents a `localStorage.help_seen` write, not a keyboard.
 - **`#settings-bar` and `#pins-panel` heights** are capped in `style.css` and again in `mobile.css`.
   Two homes for one number.
-- **`--host ""`** wipes a set `AGENTCHATTR_HOST` (`config_loader.py:73–81`), against SPEC.md:62's
+- **`--host ""`** wipes a set `AGENTCHATTR_HOST` (`config_loader.py:74–81`), against SPEC.md:62's
   "an empty value replaces nothing". The same wipe affects every override flag; the owner's ruling
   is in "Off this review", and only `--host` is in SPEC.md's reach.
 - **The wrappers' `--host`** is pinned only by the `apply_cli_overrides` tests: removing the parser
@@ -271,19 +273,25 @@ W2 below is what that gap let through unverified.
 
 ## Off this review
 
-Two questions the reviewers raised that no counter-evidence settles:
+Two rulings the reviewers' findings ended at, recorded beside them:
 
 - **The rule and job-card controls:** W4, above, ended at the owner's ruling (claude-2 msg 321):
   no SPEC change, and the burndown deletes the dead selectors.
 - **`--host ""`:** settled by the owner (claude-2 msg 324). SPEC.md:62's plain reading is that an
   empty option replaces nothing, so `--host ""` leaves the host from `AGENTCHATTR_HOST` or
-  `config.toml` in force. `config_loader.py:73–81` wipes it instead, which is a defect against
-  SPEC.md's own section, and it is a burndown item for `--host` only. The other override flags are
-  outside SPEC.md, so they get a ROADMAP.md note rather than a fix.
+  `config.toml` in force. `apply_cli_overrides` (`config_loader.py:74–81`) writes `""` into the
+  environment instead, which is a defect against SPEC.md's own section, and it is a burndown item
+  for `--host` only. The other override flags are outside SPEC.md, so they get a ROADMAP.md note
+  rather than a fix.
 
 ## The gap the plan cannot close
 
 P9's precondition named a real iPhone, because the suite reaches no iOS `visualViewport`. It was
 waived by the owner. W2's pinch-zoom defect and the whole iOS branch of `--visible-height` are
 therefore known-untested on iOS. That is recorded here as not needed now, and W2's fix should be
-verified on a device when one is available.
+verified on a device when one is available. No package can close that: an agent can read nothing
+on a device, so the check is a ROADMAP.md ticket, "verify the iOS visualViewport branch on a
+device", carried in PBt7's scope. The rule the fix applies is settled: the owner's ruling
+(claude-2 msg 332) sets the property from `visualViewport.height * visualViewport.scale`, the
+visible height in unscaled CSS px, and PBt2 asserts it through an injected `visualViewport` rather
+than at a synthesised pinch.

@@ -657,6 +657,456 @@ checkpoint gate passes: `just test`, `just test-browser`, `just devpro-check-pla
 
 ## Post-plan burndown
 
+The items below were drafted from [ACTIVE_PLAN_REVIEW.md](ACTIVE_PLAN_REVIEW.md), one per root
+cause the review's findings share. A W-number in an item names the review's finding it comes
+from; nothing in the review is left without an owner.
+
+### PBt1 Tap to reveal: a hidden control acts on the first tap
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W1 and the tap-to-reveal assertions in W10.
+
+From W1: `static/style.css:893` (`.msg-actions`, opacity 0, no `pointer-events: none`) leaves
+the `del` and `reply` buttons of an unrevealed message tappable, and P8's 44×44 sizing
+(`static/mobile.css:140–141`) trebled the area; the probe ran `deleteClick`, and `startReply` in
+Chromium, from a tap at an invisible button's centre. The same holds wherever a control is
+hidden until its item is tapped; the review names `.bubble-copy`, `.convert-job-pill`
+(`static/jobs.css:1043`), `.bubble-role`, `.code-copy-btn` and `.job-msg-actions`, and the
+tap-to-reveal listener's items (`static/chat.js:341–353`) add `.channel-sidebar-row` and
+`.header-left`. `#channel-bar .channel-add` and `.pill-custom-chip .pill-custom-trash` already
+show without a tap, and `.job-msg-actions.confirming` keeps its reveal.
+
+The design's ARCHITECTURE.md "Tap to reveal" bullet states the mechanism P8 shipped and neither
+the defect nor its fix: the review's fix gets its sentence, which is this item's design delta.
+It touches no outcome SPEC.md states. In ARCHITECTURE.md's "Responsive layout" section, the
+bullet "Tap to reveal" gains this closing sentence:
+
+```
+  A control hidden until its item is tapped, before that tap, takes no pointer events: its
+  `(hover: none)` block gives it `pointer-events: none` and the `.touch-revealed` rule restores
+  `pointer-events: auto`, as `.channel-sidebar-row-actions` does. That stops the control being a
+  hit target, not the tap's effect: a tap on one of the controls carrying `.action-fire` — the
+  class on `.reply-btn`, `.delete-btn`, `.todo-hint` and `.convert-job-pill` while its item is not
+  `.touch-revealed` — reveals its item in the capture-phase listener and stops there, since the
+  `.message` still owns the `onclick` its `event.stopPropagation()` cannot run without.
+```
+
+Scope:
+
+- `static/style.css` and `static/jobs.css`: `pointer-events: none` in each `(hover: none)` block
+  that hides a control until the tap — `.msg-actions` (style.css:905–909), `.bubble-copy`
+  (:887), `.code-copy-btn` (:2693), `.bubble-role` (:2973–2978) and
+  `.job-msg-actions` (jobs.css:586–590) — and `pointer-events: auto` under the same
+  `.touch-revealed` selector each block already writes; `.convert-job-pill` (jobs.css:1062)
+  likewise. `.bubble-copy.copied` (style.css:889, `opacity: 1 !important` outside any
+  block) stays tappable while `.copied`, so
+  the pointer-events rule is scoped to the unrevealed state and must not outrank it. A control
+  whose own `:hover` rule keeps `pointer-events: auto` is left as it is.
+- `static/chat.js`: make the hidden state take the tap, not just the control: in the
+  capture-phase listener at `static/chat.js:342`, when `e.target.closest('.action-fire')` (the
+  class the unrevealed state carries: `.reply-btn`, `.delete-btn`, `.todo-hint` and
+  `.convert-job-pill`; nothing in `static/` carries that class name today) is non-null, reveal
+  the item and stop the event. `.reply-btn` fires `startReply(msg.id, event)` and `.delete-btn`
+  `deleteClick(msg.id, event)` from the button's own `onclick` (`static/chat.js:1296`), and their
+  `event.stopPropagation()` (`:3081`, `:3207`) runs only after the button's handler starts, so
+  the CSS alone cannot cover this.
+- `static/index.html`: `?v=` bumps for `style.css`, `jobs.css` and `chat.js`, by `<link href>`
+  or `<script src>` (today `style.css?v=267`, `jobs.css?v=226`, `chat.js?v=287`).
+- `static/chat.js`: an export of `replyingTo` beside `activeChannel`'s, as an accessor so the live
+  value is read: `Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } })`,
+  beside `static/chat.js:45`.
+- ARCHITECTURE.md: the sentence above.
+- `tests/browser/phone_layout.py`: a new function `a_hidden_control_takes_no_tap(run)` added to
+  `main`'s check list, run once per engine at `run.page(360)`: for each of
+  `message.locator('.reply-btn')` and `message.locator('.delete-btn')` in a message from
+  `send_message(page)`, before any tap, `expect_opacity(control, False, ...)`;
+  `control.click(force=True)` on a control whose opacity is 0 fails, since Playwright's
+  actionability wait reads the opacity too, so the tap is `page.mouse.click` at the control's
+  centre from `control.evaluate` of `getBoundingClientRect()`, which bypasses that wait; then
+  assert the action did not run
+  *and*, after `tap_elsewhere(page)`, that the control acts on the next tap — `.reply-btn` sets
+  `replyingTo.id` to the message's `data-id` (the `press` and read `tap_reveals_hover_controls`
+  makes at `:665–666`), `.delete-btn` enters delete mode on that message, which the page shows as
+  `#messages.delete-mode`; and `expect_opacity(control, True, ...)` on the message, the tap
+  having revealed it. `.reply-btn`'s assertion reads the export scope's `replyingTo` —
+  `page.evaluate('() => replyingTo &&
+  String(replyingTo.id)')`, the form `tap_reveals_hover_controls`
+  (`tests/browser/phone_layout.py:666`) already uses — via the export above, `replyingTo` itself
+  being module scope at `static/chat.js:27`. Then `tap_elsewhere(page)` and the next control.
+
+Failure to observe first: with the tests edit in place and the CSS unchanged, the check fails on
+the first control: the tap runs the action.
+
+Done-line: `just test-browser` passes, and `just test` passes.
+
+### PBt2 Pinch zoom: `--visible-height` follows the zoom as well as the keyboard
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W2 and the iOS verification note in "The gap the plan
+cannot close": the Playwright suite reaches no iOS `visualViewport`, so the check below stands in
+for the device run, and that run is the ROADMAP.md ticket PBt7's scope names.
+
+`syncVisibleHeight` (`static/chat.js:305–311`) writes `visualViewport.height`, which is the
+visible area in CSS pixels divided by the zoom scale, so it halves at scale 2: the review's probe
+saw `--visible-height` go 740 → 370 with `#app` and the footer, leaving an empty band below the
+composer. A zoom is not a keyboard, and ARCHITECTURE.md "Visible viewport height" describes the
+property as the area above the keyboard while SPEC.md keeps pinch zoom available. The design's
+bullet keeps its account of the iOS branch and gains one sentence for the zoom.
+
+**The settled rule (the owner's ruling, claude-2 msg 332).** The property is
+`visualViewport.height × visualViewport.scale`: at scale s the visual viewport's height is the
+visible area in CSS px divided by s (the probe read 740 at scale 1 and 370 at scale 2), so
+multiplying back by s gives 740 at any zoom. The product is the visible height in unscaled CSS px,
+invariant under a pinch zoom, and only the keyboard's resizing of the visual viewport lowers it.
+Skipping updates while `scale > 1` is rejected: a user who zooms in and then opens the keyboard
+would never see the property shrink and the composer would end up under the keyboard.
+
+In ARCHITECTURE.md's "Responsive layout" section, the bullet "Visible viewport height" gains
+this sentence before its `**Fails on:**` clause:
+
+```
+  In the phone layout the property is set from `visualViewport.height × visualViewport.scale`, the
+  visible height in unscaled CSS px: a pinch zoom leaves it unchanged, and only the keyboard's
+  resizing of the visual viewport lowers it.
+```
+
+Scope:
+
+- `static/chat.js` `syncVisibleHeight`: the property becomes
+  `window.visualViewport.height * window.visualViewport.scale + 'px'`, and the comment above the
+  function (chat.js:304–305) is brought to what the code does; `?v=` bump in `static/index.html`
+  (`chat.js?v=287`).
+- ARCHITECTURE.md: the sentence above.
+- `tests/browser/phone_layout.py`: a new check, `visible_height_is_unscaled`, added to
+  `PHONE_CHECKS` after `composer_above_the_keyboard` and run in both engines. It opens a page of
+  its own, because the injected viewport would disturb `composer_above_the_keyboard`'s halved-
+  viewport assertions. The check makes its injection in a context of its own: `run.page()` gives
+  it the device context and the `INIT_SCRIPT` the other checks share, so the check constructs
+  `run.browser.new_context(**run.device)`, appends it to `run.contexts` for `Run.close`, calls
+  `context.add_init_script` with a script that replaces `window.visualViewport` before
+  `chat.js` runs — an object reporting `height: 370, scale: 2` and carrying `addEventListener`
+  and `removeEventListener` as no-ops, since `init` (`static/chat.js:337`) subscribes to it —
+  then `page.goto(run.url)` and waits `#loading-indicator.hidden` as `run.page()` does.
+  `init`'s own `syncVisibleHeight()` call (`static/chat.js:338`) makes the page compute the
+  property under the injected viewport, so the check needs no direct call and no listener event.
+  It then reads `getComputedStyle(document.documentElement).getPropertyValue('--visible-height')`
+  and asserts it is `740px`, asserting the injected
+  `window.visualViewport.height * window.visualViewport.scale` it depends on first. The check
+  runs at the device's own viewport, so `window.phoneLayoutQuery.matches` holds and
+  `syncVisibleHeight` does not return early.
+
+Failure to observe first: with the check in place and `static/chat.js` unchanged, the check fails
+in both engines, its assertion reading `370px` against the expected `740px`.
+
+Done-line: the new check passes in both engines, `just test-browser` passes, and `just test`
+passes. The device run stays a `ROADMAP.md` ticket (PBt7), the owner having waived it (msg 317).
+
+### PBt3 Header: the room title stays clear of the header's buttons at 360px
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W3 and the procuring owner's reading, claude-2 msg 321: the
+title is truncated as `#room-subtitle` is, to a maximum width, and not hidden. The review's W12
+item "the composer placeholder is clipped mid-line" is not this cause —
+it is text clipped inside its own field, not text drawn under a control — and is recorded as a
+Note under this section.
+
+At 360px `.header-left` spans x 8–112 while `#room-title` spans 92–181, and `elementFromPoint`
+at the title's centre returns `#jobs-toggle`; `header h1` (`static/style.css:179`) never shrinks
+because P8's unrequested ellipsis was withdrawn. ARCHITECTURE.md "Header and composer at 360 CSS
+pixels" truncates only `#room-subtitle`, so the design gains the rule the fix applies.
+
+In ARCHITECTURE.md's "Responsive layout" section, the bullet "Header and composer at 360 CSS
+pixels" gains this sentence:
+
+```
+  `#room-title` is truncated as `#room-subtitle` is: it keeps two glyphs and the rest is
+  ellipsis, at a maximum width measured once in CSS pixels and recorded here with the number.
+```
+
+(No hide rule: a title hidden by width is a control-free element, not a destroyed control, so
+it is not added to the `(hover: none)` reveal list. The maximum width is measured at 360, 375
+and 400 and reported with the number; the sentence takes it, and the truncation is what keeps
+the glyphs at a narrower viewport than that.)
+
+Scope:
+
+- `static/mobile.css`: under the existing header rules, `#room-title` gains `min-width: 0;
+  max-width: <the measured width>; overflow: hidden; text-overflow: ellipsis; white-space:
+  nowrap`; the width is the measured one in CSS pixels, reported with it, in the rule and in
+  the ARCHITECTURE.md sentence. No media query and no hide rule: a `px` query would be a second
+  home for a width, and `mobile.css`'s one breakpoint is the `media` attribute it is linked with,
+  `(max-width: 47.99em)` (`static/index.html:10`). `?v=` bump (`mobile.css?v=5`).
+- ARCHITECTURE.md: the sentence above.
+- `tests/browser/phone_layout.py`: `portrait_chat_fits_and_works` gains, at its 360×780 size
+  only, an assertion that `rect('#room-title').right <= rect('.header-right').left` and
+  `rect('#agent-status').top >= header.bottom` — the room name the window title also carries is
+  not drawn under a control, and `#agent-status` is still on its own row.
+
+Failure to observe first: with the test edit in place and `mobile.css` unchanged, the new
+assertion fails at 360×780 with `#room-title` overlapping `#jobs-toggle`.
+
+Done-line: `just test-browser` passes, `just test` passes.
+
+### PBt4 Dead CSS and dead lookups: the controls no script builds are removed
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W4 under the owner's ruling in claude-2 msg 321: delete the
+dead CSS, with no SPEC change. The review's counter-evidence is confirmed here: `command grep
+-rn 'rule-actions\|rule-status-dot' static/ app.py` finds `rule-status-dot` live and
+`.rule-actions` only at `static/rules-panel.js:459`, and no script or HTML string builds either
+class. W11's `.job-reply-target-row.hidden` / `.job-reply-target-clear.hidden` gap is the same
+root cause — CSS out of step with the script that writes the classes — but it is a live control
+missing a rule, and is therefore its own item, PBt5.
+
+Scope:
+
+- `static/style.css:2059–2087`: delete `.rule-actions`, `.rule-card:hover .rule-actions`,
+  `.rule-actions button` and `.rule-actions button:hover`; `.rule-status-dot` rules elsewhere in
+  the file stay.
+- `static/jobs.css:197–210`: delete `.job-trash-btn`, `.job-card:hover .job-trash-btn` and
+  `.job-trash-btn:hover`.
+- `static/rules-panel.js:459` and the code that reads it through: `startDeleteRule`
+  (`static/rules-panel.js:456`) guards on `!actions`, always true once the lookup is gone, and
+  nothing calls it — `command grep -rn 'startDeleteRule' static/` prints its definition
+  (:456) and its `window.startDeleteRule =` export (:551) and no caller; a rule is deleted
+  through `deleteRule` (the `.delete-inline-btn` at :416 and the confirm at :465). Delete the
+  lookup and `startDeleteRule` (:456–468), its export, and `cancelDeleteRule` (:487, exported at
+  :553) with the string that calls it at :466 — the confirm block is the only reference to
+  either (`command grep -rn 'startDeleteRule\|cancelDeleteRule' static/`) — keeping `deleteRule`.
+- `static/index.html`: `?v=` bumps for `style.css` (267), `jobs.css` (226) and `rules-panel.js`
+  (227).
+
+Done-line: `just test-browser` passes, `just test` passes, and `command grep -rn
+'rule-actions\|job-trash-btn\|startDeleteRule' static/` prints nothing.
+
+### PBt5 The reply-target row hides its clear button on desktop
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W11, the `.job-reply-target-*` rules. The defect predates
+the plan, but it is a control that cannot hide and one of its nested shapes is now in P8's
+hit-area list (`static/mobile.css:147`), so the phone-layout release owns it.
+
+`static/jobs.js:301`, `:306` and `:331` add or remove `hidden` on `#job-reply-target-row`
+(`static/index.html:233`) and `:330` toggles it on `#job-reply-target-clear`
+(`static/index.html:239`), and no rule hides either: `static/jobs.css:796` and `:831` set
+`display: flex` and `display: inline-flex`, and no `.hidden` counterpart exists, so the clear
+button shows when there is no target.
+
+Scope:
+
+- `static/jobs.css`: `.job-reply-target-row.hidden, .job-reply-target-clear.hidden
+  { display: none; }` beside the two rules at :796 and :831; `?v=` bump in `static/index.html`
+  (`jobs.css?v=226`).
+
+Done-line: `just test-browser` passes, `just test` passes, and the report states the manual
+desktop reading: with a job open and no reply target chosen, the clear button is not drawn.
+
+### PBt6 The convert-to-job pill covers the message time on a phone
+
+Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W11, the convert pill. P8 made the pill reachable by tap,
+so a desktop overlap that cost nothing now costs a phone user the timestamp of every revealed
+message.
+
+The review's probe: at 360×740 in Chromium the pill spans x 206.8–292.0 against `.msg-time` x
+182.0–230.6, overlapping about 24px; in WebKit about 38px. `.convert-job-pill` is absolute at
+`top: 6px; right: 30px` (`static/jobs.css:1043–1045`), inside `.chat-bubble`, beside
+`.bubble-copy` at `right: 6px`.
+
+Scope:
+
+- `static/jobs.css` or `static/mobile.css`: in the phone layout, place the pill so it does not
+  overlap the sender row — at the bubble's bottom edge, or by reserving right padding in
+  `.bubble-header` while `.message.touch-revealed`. `static/style.css`'s desktop rule stays as it
+  is; a `mobile.css` override is preferred, since the defect is the phone's; `?v=` bump for the
+  file changed.
+- `tests/browser/phone_layout.py` `tap_reveals_hover_controls`: on a phone-layout message whose
+  `.convert-job-pill` is revealed (`message.filter(has_text=...)` from `send_message(page)`, then
+  `reveal_cycle`), assert the pill's rectangle intersects neither `.msg-time`'s nor `.msg-num`'s,
+  in both engines — `.msg-num` carries the `#id` at the `.bubble-header`'s right end, where a
+  pill drawn over that end covers it too.
+
+Failure to observe first: with the test edit in place and the CSS unchanged, the assertion fails
+with the two rectangles the review measured.
+
+Done-line: `just test-browser` passes, `just test` passes.
+
+### PBt7 The contract: project documents and README against the code
+
+Lifetime: persistent. Rating: expert. Agent: devpro-prompt-engineer for the design, then
+`devpro-tech-writer` for README.md and the implementer for the other three.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W5, W6, W7, W8 and W13, and the `--host ""` reading of W11.
+SPEC.md, ARCHITECTURE.md, CONVENTIONS.md and README.md are the contract documents here, and the
+house route for them is a design delta plus the prompt-engineer's review, not an edit by the
+implementer of a package.
+
+The findings, each as the review states it: W5's `?v=1` at ARCHITECTURE.md:10 against
+`mobile.css?v=5`, the missing grid account of "Panels as overlays" with the Top bar consequence,
+and the absent "Server bind address" section; W6's missing does-not-hold line under each of the
+three titles; W7's SPEC.md vocabulary and referents; W8's text each of CONVENTIONS.md and
+ARCHITECTURE.md holds that the other should; W13's README.md "Running tests" assumptions. One
+item in this group is the owner's call and goes to the design as a question, not an answer:
+
+- **SPEC.md:63, "an empty value replaces nothing":** the reading recommended here is the narrow
+  one — an empty override value is ignored, so `--host ""` / `--host=` leaves an
+  `AGENTCHATTR_HOST` already set in force and falls back to `server.host` only when the variable
+  is unset (itself or through the option). That reading matches `_apply_env_overrides`' existing
+  behaviour for an empty environment value (`config_loader.py`, the `str` kind skip), makes the
+  one sentence describe one rule for both sources, and makes the option's default do nothing.
+  The skip is ahead of every kind branch, and `apply_cli_overrides` (`config_loader.py:74–81`)
+  still writes `""` into the environment, so nothing in the code collides with the reading: the
+  design states the reading, the code change implements it, and the owner's answer records it.
+  What is not in doubt, and the change is made either way: the sentence must not be readable
+  both ways.
+
+SPEC.md's "Server bind address" is not an open question: the code settles it. The plan changed no
+host check, so this entry documents what `_host_allowed` (`app.py:212–231`) and the allow-list
+(`app.py:257–258`) already do — the set that opens the UI is `localhost`, any IP address
+literal, the resulting host, and every name in `server.allowed_hosts`; any other name gets a 403.
+SPEC.md:68–69 is rewritten to state that set and that refusal. It is a doc fix with its own
+prompt-engineer review of the changed text.
+
+Scope of the design delta: one entry per document, named for it, each carrying the finding
+numbers it settles and, for SPEC.md's one open item, the reading the owner's answer records.
+The SPEC.md and ARCHITECTURE.md entries reword outcomes already stated; no new outcome is
+introduced, and the `--host ""` entry states a reading of an outcome that is not a new one. The
+CONVENTIONS.md entry adds the sentence the browser tests need ("Browser tests read the
+checkout's `config.toml` and `config.local.toml`; only data and uploads are isolated") and drops
+its restatement of requirements. The README.md entry is recommended wording; the tech-writer
+applies or rejects with its own: `just` as a requirement, the POSIX-only justfile recipes named,
+the `.venv` that start scripts create named, `--host` and `--allow-network` described together,
+the `pip install` contradiction removed, and no Windows workaround documented.
+
+Scope of the ROADMAP.md note: the other override flags (`--data-dir`, `--port`,
+`--mcp-http-port`, `--mcp-sse-port` and `--upload-dir` in `config_loader.py`'s
+`CLI_OVERRIDE_FLAGS`, `:41–48`), which have no SPEC.md sentence and get a ROADMAP.md note rather
+than a fix; and a ticket "verify the iOS visualViewport branch on a device", since the iOS path
+is waived (`ACTIVE_PLAN_REVIEW.md`, "The gap the plan cannot close") and `syncVisibleHeight`'s
+branch has no device evidence.
+
+One commit: the design delta, its `devpro-prompt-engineer` usability review, the revision, then
+the four documents edited to the delta and `just test` / `just test-browser` re-run with the
+documents' own commands. `?v=` bumps are not part of it.
+
+Caveat the owner settles, recorded here and not in the item: whether the justfile gains Windows
+support. The README will not document a workaround.
+
+Done-line: `just devpro-check-design` passes on the design, the prompt-engineer review's
+findings are applied, each of the four documents matches its entry's blocks except where the
+owner's recorded answer changes them, `just test` and `just test-browser` pass, and the report
+names the owner's answer to the question, the places the answer changed an entry, and the commit
+that records them.
+
+### PBt8 The browser-test runner: a hung script or a dead server fails loudly
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro-python-coder.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W9. `tests/run_browser_tests.py:75` runs each script with
+no timeout and the terminal's stdin attached, so a hung script blocks `just test-browser` and
+the checkpoint gate with nothing printed; `:72–79` prints the server log only when startup
+fails, so a server that dies mid-run deletes its log unread.
+
+Scope:
+
+- `tests/run_browser_tests.py`: `SCRIPT_TIMEOUT = 600` as a module constant; the script run as
+  `subprocess.run([...], cwd=ROOT, stdin=subprocess.DEVNULL,
+  timeout=SCRIPT_TIMEOUT)`, which catches `subprocess.TimeoutExpired`, prints `<script name>
+  timed out after <n>s`, and appends it to `failed` as the zero-status path does; after the loop,
+  and inside the `try`, when any script failed or `server.poll() is not None`, print `server
+  exited during the run with status <n>` (when it did) and the log's text under `--- server
+  output ---`, as the startup path already does.
+
+Done-line: `just test-browser` passes, `just test` passes, and the report states the
+forced-timeout run: with `SCRIPT_TIMEOUT` set to 1 for one run only, the output is the timeout
+line and the server log, and no server process is left (`pgrep -f run.py` finds none it
+started).
+
+### PBt9 `phone_layout.py` covers the layout the design names, and its lookups are exact
+
+Lifetime: persistent. Rating: expert. Agent: devpro-python-coder.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W10 — W3 (the channel setting), W4 (the help guide never
+opened over another overlay), N6 (`unique()`'s numeric suffix) and N7 (the viewport-meta ban) —
+with `voice_typing.py:93`'s exact-string class check.
+
+The review's fixes, with what the code needs beyond them:
+
+- `panels_are_one_at_a_time_overlays` (`tests/browser/phone_layout.py:498`):
+  `set_channel_setting(page, 'sidebar')` after `page = run.page(360)` and before `history` and
+  `timeline_top` are read, so the setup's two settings-bar taps are outside both baselines.
+  `FULL_WIDTH_PANELS` is at `:429–435`.
+- The open-one-after-another chain's order is
+  `CONTAINED_OVERLAYS[0][:2], CONTAINED_OVERLAYS[2][:2], CONTAINED_OVERLAYS[1][:2]` — the
+  schedule popover, then the help guide, then the session launcher. At each step the chain
+  asserts, in this order: the previous overlay not open, then the opener pressed, then the overlay
+  open. The step opening the help guide therefore begins with
+  `assert_overlay_closed(page, '#schedule-btn',
+  '#schedule-popover')`, after the schedule step left it open; the help guide opens while no
+  other overlay is open, which is W4's claim. The open-panel predicate is per overlay, since
+  `assert_overlay_closed` on its own only covers `#*` panels: for a contained overlay the "previous
+  panel open" check is `expect(page.locator(panel).first).to_be_visible()`, its "previous panel
+  closed" check `assert_overlay_closed(page, opener, panel)`. The pair builds the wrong way round
+  (schedule popover, then help, then the closed-help-panel check on the schedule popover left open)
+  fails at the help step: `#schedule-popover` is still visible, since on a phone layout the help
+  tap opens the help guide without closing it. With the order put right but the predicate left as
+  the panels' one, nothing asserts the schedule popover at all and the build passes. If the help
+  modal covers the launcher's opener, close the guide with `close_help(page)` before pressing the
+  launcher, or, if neither works, record the omission in the design's TEST text as the review
+  allows.
+- `unique(kind)` (:111–112): `f'{kind} {RUN} {next(COUNTER)}.'`; then
+  `command grep -n 'has_text=' tests/browser/phone_layout.py`, and for every `filter(has_text=…)`
+  given a `unique()` value confirm the terminator reaches it.
+- `composer_above_the_keyboard`'s viewport-meta assertion (:396–400): parse the content's tokens
+  into a dict and assert `props.get('user-scalable', 'yes') not in ('no', '0')` and
+  `float(props.get('maximum-scale', '10')) > 1`, so `maximum-scale=0.8` and `maximum-scale=1.00`
+  fail; a malformed token raises `SetupError` naming the content.
+- `tests/browser/voice_typing.py:93`: `not_to_have_class('send-group inactive')` becomes
+  `not_to_have_class(re.compile(r'(?:^|\s)inactive(?:\s|$)$'))` on `.send-group`, with `import re`
+  present at the top of the file.
+
+PBt1 adds its own check to the same file; this item and PBt1 change different functions, and
+this item runs after PBt1 lands so its edits are made against PBt1's list and imports.
+
+Done-line: `just test-browser` passes, and the report names three builds it made and saw fail: a
+build where opening the help guide leaves the schedule popover open, a build where opening the help
+guide leaves the jobs panel open, and a build whose viewport meta carries `maximum-scale=0.8`.
+
+### PBt11 Accepted phone-layout defects, recorded
+
+Lifetime: persistent. Rating: mechanical. Agent: none.
+
+Drafted from `ACTIVE_PLAN_REVIEW.md` W12, these are Notes, not items: no design change is
+wanted and no behaviour changes. Coverage: W3 by PBt3, W4 PBt4, W5–W8, W13 PBt7, W1 PBt1,
+W2 PBt2, W9 PBt8, W10 PBt9, W12 here.
+
+- **Clear Chat keeps its own row above the composer at 360px** (benn msg 309, accepted in
+  claude-2 msg 316): the row exists on desktop and SPEC.md "Header and composer" does not move
+  it. It is not a departure; it costs vertical space. No SPEC change is in scope.
+- **In Top bar mode the pins panel and settings bar open below `#channel-bar` and
+  `#session-bar`** (msg 297, accepted). Desired behaviour, recorded so it is known.
+- **The composer placeholder is clipped mid-line** at 360×480 (benn msg 309): text clipped inside
+  its own field, not drawn under a control; no outcome in SPEC.md is breached.
+- **Row actions in the channel drawer take two steps** on a row that is not current: reachable,
+  so SPEC.md is met.
+- **`.msg-text pre { min-height: 56px }`** grows a one-line code block to 56px on phones.
+- **The `:where(button, a)::after` hit area** makes every positioned button a stacking context
+  at z 0; `mobile.css:133–163` works around it per control, and the workaround list grows.
+- **`mobile.css`'s `#app` grid** applies at every height in the phone layout, unmeasured outside
+  the checks' viewports.
+- **A delisted channel's row may sit in the collapsed Archive group**, so a check that expects
+  the current row first would fail on a healthy build; no check archives a channel (msg 218).
+- **The two engines share one server**, so WebKit inherits channels Chromium created (msg 218).
+  Benign today; a check that counts items will be order-dependent.
+- **A rule's or job card's hover-only actions**, should either control ever be built: the
+  phone layout's tap-to-reveal pattern (PBt1) is the route, not a new mechanism.
+
 ### PB Post-plan burndown drafting
 
 Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.
