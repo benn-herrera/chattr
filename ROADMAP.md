@@ -28,3 +28,43 @@ SPEC.md "Web UI on a phone" needs these settled:
 the phone layout depends on in Safari on iOS, where the on-screen keyboard shrinks only the visual
 viewport. No iOS device has run it. Verified when, in Safari on an iPhone, the composer sits
 directly above the open keyboard with the newest message in view, before and after a pinch zoom.
+
+## Phone layout
+
+### A one-line code block is 56px tall on a phone
+
+`.msg-text pre` in `static/mobile.css` sets `min-height: 56px`, so a one-line code block in the
+phone layout is 56px tall.
+
+### Every positioned button is a stacking context at z-index 0 in the phone layout
+
+The `:where(button, a)` rule and its `::after` hit area in `static/mobile.css` set
+`position: relative; z-index: 0` on every button and link, so each positioned button is a
+stacking context. `static/mobile.css` works around that per control, in the selector list below
+the "Controls whose neighbours or clipping container leave no room" comment, which takes a
+`min-width` and `min-height` of 44px in the layout instead of the hit area. The list grows with
+each new control.
+
+### The phone layout's `#app` grid is unmeasured outside the browser checks' viewports
+
+The `#app` grid in `static/mobile.css` applies at every height in the phone layout. Only the
+viewports `tests/browser/phone_layout.py` uses have been measured, among them 360 by 480.
+
+### The composer placeholder is clipped mid-line at 360 by 480
+
+At 360 by 480 the `#input::placeholder` text (`static/style.css`) is clipped mid-line inside its
+own field. It is not drawn under a control.
+
+## Browser checks
+
+### A delisted channel's row may sit in the collapsed Archive group
+
+In the channel sidebar, `_addChannelArchive` in `static/channels.js` lists archived channels in
+an Archive group that starts collapsed (`_archiveExpanded` is false). A check in `tests/browser/phone_layout.py`
+that expects a delisted channel's row to be the first row would fail on a healthy build. No check
+archives a channel today.
+
+### The two engines share one server
+
+`tests/browser/phone_layout.py` runs Chromium and WebKit against one server, so WebKit starts with
+the channels Chromium created. A check that counts items depends on the order the engines ran in.
