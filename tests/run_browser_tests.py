@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BROWSER_DIR = ROOT / "tests" / "browser"
 STARTUP_TIMEOUT = 30
+SCRIPT_TIMEOUT = 600
 
 
 def free_port() -> int:
@@ -72,9 +73,20 @@ def main() -> int:
                 failed = []
                 for script in sorted(BROWSER_DIR.glob("*.py")):
                     print(f"=== {script.name}", flush=True)
-                    status = subprocess.run([sys.executable, str(script), url], cwd=ROOT).returncode
+                    try:
+                        status = subprocess.run(
+                            [sys.executable, str(script), url], cwd=ROOT,
+                            stdin=subprocess.DEVNULL, timeout=SCRIPT_TIMEOUT,
+                        ).returncode
+                    except subprocess.TimeoutExpired:
+                        print(f"{script.name} timed out after {SCRIPT_TIMEOUT}s", flush=True)
+                        status = 1
                     if status:
                         failed.append(script.name)
+                if failed or server.poll() is not None:
+                    if server.poll() is not None:
+                        print(f"server exited during the run with status {server.returncode}")
+                    print(f"--- server output ---\n{log.read_text(encoding='utf-8')}")
             finally:
                 stop(server)
     if failed:

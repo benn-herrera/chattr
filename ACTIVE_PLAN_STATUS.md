@@ -23,6 +23,6 @@
 | PBt5 | drafted | mechanical | shipped |  |  |
 | PBt6 | drafted | expert | shipped |  |  |
 | PBt7 | drafted | expert | persistent |  |  |
-| PBt8 | drafted | mechanical | persistent | vv7fak1gew |  |
+| PBt8 | landed | mechanical | persistent | vv7fak1gew |  |
 | PBt9 | drafted | expert | persistent |  |  |
 | PBt11 | drafted | mechanical | persistent |  |  |
