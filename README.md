@@ -498,6 +498,8 @@ python wrapper.py claude \
   --mcp-sse-port 8211
 ```
 
+`--host` overrides `server.host` the same way; all three entry points accept it, and `run.py`, the one that binds, acts on it.
+
 **Env vars** (equivalent — set once in your shell and every process picks them up):
 
 - `AGENTCHATTR_DATA_DIR` — overrides `server.data_dir`
@@ -505,6 +507,7 @@ python wrapper.py claude \
 - `AGENTCHATTR_MCP_HTTP_PORT` — overrides `mcp.http_port`
 - `AGENTCHATTR_MCP_SSE_PORT` — overrides `mcp.sse_port`
 - `AGENTCHATTR_UPLOAD_DIR` — overrides `images.upload_dir`
+- `AGENTCHATTR_HOST` — overrides `server.host`
 - `AGENTCHATTR_LOG_LEVEL` — how much the server console shows (default `warning`; use `info` to see every request)
 
 Relative paths resolve against the shell's current directory (not agentchattr's install location), so `./.agentchattr` ends up inside your project folder.

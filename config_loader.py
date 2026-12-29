@@ -7,6 +7,7 @@ Per-invocation overrides: the following environment variables, if set,
 override values from config.toml. This lets dotfiles/launcher layers run
 isolated instances per project without editing the repo's config file.
 
+  AGENTCHATTR_HOST            → server.host
   AGENTCHATTR_DATA_DIR        → server.data_dir
   AGENTCHATTR_PORT            → server.port           (int)
   AGENTCHATTR_MCP_HTTP_PORT   → mcp.http_port         (int)
@@ -26,13 +27,14 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 
 
-# Mapping: env var name → (config section, key, is_int)
+# Mapping: env var name → (config section, key, kind); kind is "int", "path" or "str"
 _ENV_OVERRIDES = [
-    ("AGENTCHATTR_DATA_DIR",      "server", "data_dir",   False),
-    ("AGENTCHATTR_PORT",          "server", "port",       True),
-    ("AGENTCHATTR_MCP_HTTP_PORT", "mcp",    "http_port",  True),
-    ("AGENTCHATTR_MCP_SSE_PORT",  "mcp",    "sse_port",   True),
-    ("AGENTCHATTR_UPLOAD_DIR",    "images", "upload_dir", False),
+    ("AGENTCHATTR_DATA_DIR",      "server", "data_dir",   "path"),
+    ("AGENTCHATTR_PORT",          "server", "port",       "int"),
+    ("AGENTCHATTR_MCP_HTTP_PORT", "mcp",    "http_port",  "int"),
+    ("AGENTCHATTR_MCP_SSE_PORT",  "mcp",    "sse_port",   "int"),
+    ("AGENTCHATTR_UPLOAD_DIR",    "images", "upload_dir", "path"),
+    ("AGENTCHATTR_HOST",          "server", "host",       "str"),
 ]
 
 # Mapping: CLI flag → env var (for apply_cli_overrides)
@@ -42,6 +44,7 @@ CLI_OVERRIDE_FLAGS = [
     ("--mcp-http-port", "AGENTCHATTR_MCP_HTTP_PORT"),
     ("--mcp-sse-port",  "AGENTCHATTR_MCP_SSE_PORT"),
     ("--upload-dir",    "AGENTCHATTR_UPLOAD_DIR"),
+    ("--host",          "AGENTCHATTR_HOST"),
 ]
 
 
@@ -80,23 +83,25 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
 
 def _apply_env_overrides(config: dict) -> None:
     """Apply AGENTCHATTR_* env vars to the config dict in-place."""
-    for env_var, section, key, is_int in _ENV_OVERRIDES:
+    for env_var, section, key, kind in _ENV_OVERRIDES:
         raw = os.environ.get(env_var)
         if raw is None or raw == "":
             continue
-        if is_int:
+        if kind == "int":
             try:
                 value = int(raw)
             except ValueError:
                 print(f"  Warning: {env_var}={raw!r} is not a valid integer, ignoring")
                 continue
-        else:
+        elif kind == "path":
             # Path values: resolve relative paths against current working dir,
             # not against agentchattr's install directory.
             p = Path(raw)
             if not p.is_absolute():
                 p = (Path.cwd() / p).resolve()
             value = str(p)
+        else:
+            value = raw
         config.setdefault(section, {})[key] = value
 
 

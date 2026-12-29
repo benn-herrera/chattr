@@ -5,7 +5,7 @@
 | Package | State | Rating | Lifetime | Dispatch | Notes |
 |---|---|---|---|---|---|
 | P1 | landed | mechanical | persistent | 3j9hoekpau | just test: 5 failures in tests/test_advisory_followups.py (global sys.platform patch), pre-existing since v0.6.2 |
-| P2 | dispatchable | mechanical | shipped | | design entry "Server bind address" |
+| P2 | landed | mechanical | shipped | o6hool0yc0 | design entry "Server bind address" |
 | P3 | dispatchable | expert | persistent | | |
 | P4 | landed | mechanical | persistent | 3wlkoxcjk0 | |
 | P5 | dispatchable | expert | persistent | | |
