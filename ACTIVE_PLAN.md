@@ -1077,70 +1077,153 @@ Done-line: `just test-browser` passes, `just test` passes.
 
 ### PBt7 The contract: project documents and README against the code
 
-Lifetime: persistent. Rating: expert. Agent: devpro-prompt-engineer for the design, then
-`devpro-tech-writer` for README.md and the implementer for the other three.
+Lifetime: shipped — the package changes `config_loader.py`, which users run. Rating: expert.
+Agent: devpro:architect for the design delta, devpro:python-coder for its test review,
+devpro:prompt-engineer for its usability review, then devpro:python-coder for `config_loader.py`
+and `tests/test_config_overrides.py`, devpro:prompt-engineer for CONVENTIONS.md and ROADMAP.md,
+and devpro:tech-writer for README.md. The package's executor applies the SPEC.md and
+ARCHITECTURE.md entries verbatim from the design.
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` W5, W6, W7, W8 and W13, and the `--host ""` reading of W11.
-SPEC.md, ARCHITECTURE.md, CONVENTIONS.md and README.md are the contract documents here, and the
-house route for them is a design delta plus the prompt-engineer's review, not an edit by the
-implementer of a package.
+Drafted from `ACTIVE_PLAN_REVIEW.md` W5 (:109), W6 (:130), W7 (:140), W8 (:154) and W13 (:239),
+and the `--host ""` item of W11 (:198). SPEC.md and ARCHITECTURE.md change through a design delta
+and its reviews, not an edit by the implementer of a package; CONVENTIONS.md and README.md change
+by the seats named above, to the plan text below.
 
-The findings, each as the review states it: W5's `?v=1` at ARCHITECTURE.md:10 against
-`mobile.css?v=5`, the missing grid account of "Panels as overlays" with the Top bar consequence,
-and the absent "Server bind address" section; W6's missing does-not-hold line under each of the
-three titles; W7's SPEC.md vocabulary and referents; W8's text each of CONVENTIONS.md and
-ARCHITECTURE.md holds that the other should; W13's README.md "Running tests" assumptions. One
-item in this group is the owner's call and goes to the design as a question, not an answer:
+The findings, each as the review states it: W5's quoted cache-busting number at ARCHITECTURE.md:10
+(`href="/static/mobile.css?v=1"`), the missing grid account of "Panels as overlays" with the Top
+bar consequence, and the absent "Server bind address" section; W6's missing does-not-hold line
+under the title of each of SPEC.md, ARCHITECTURE.md and CONVENTIONS.md; W7's SPEC.md vocabulary and referents; W8's text each of
+CONVENTIONS.md and ARCHITECTURE.md holds that the other should; W13's README.md "Running tests"
+assumptions.
 
-- **SPEC.md:63, "an empty value replaces nothing":** the reading recommended here is the narrow
-  one — an empty override value is ignored, so `--host ""` / `--host=` leaves an
-  `AGENTCHATTR_HOST` already set in force and falls back to `server.host` only when the variable
-  is unset (itself or through the option). That reading matches `_apply_env_overrides`' existing
-  behaviour for an empty environment value (`config_loader.py`, the `str` kind skip), makes the
-  one sentence describe one rule for both sources, and makes the option's default do nothing.
-  The skip is ahead of every kind branch, and `apply_cli_overrides` (`config_loader.py:74–81`)
-  still writes `""` into the environment, so nothing in the code collides with the reading: the
-  design states the reading, the code change implements it, and the owner's answer records it.
-  What is not in doubt, and the change is made either way: the sentence must not be readable
-  both ways.
+The ARCHITECTURE.md link entry quotes no `?v=` number: any number it quotes goes stale with the
+next bump of the file. The entry names the link's `id` and `media` and describes the mechanism —
+each static file `static/index.html` links carries a `?v=` query that is bumped when the file
+changes — and leaves the `href` value out.
 
-SPEC.md's "Server bind address" is not an open question: the code settles it. The plan changed no
-host check, so this entry documents what `_host_allowed` (`app.py:212–231`) and the allow-list
-(`app.py:257–258`) already do — the set that opens the UI is `localhost`, any IP address
-literal, the resulting host, and every name in `server.allowed_hosts`; any other name gets a 403.
-SPEC.md:68–69 is rewritten to state that set and that refusal. It is a doc fix with its own
-prompt-engineer review of the changed text.
+**`--host ""`.** SPEC.md "Server bind address" says "where both are given, the option wins, and an
+empty value replaces nothing": an empty override value is ignored. Today `apply_cli_overrides`
+writes the empty value into the environment, in its loop over `CLI_OVERRIDE_FLAGS`:
 
-Scope of the design delta: one entry per document, named for it, each carrying the finding
-numbers it settles and, for SPEC.md's one open item, the reading the owner's answer records.
-The SPEC.md and ARCHITECTURE.md entries reword outcomes already stated; no new outcome is
-introduced, and the `--host ""` entry states a reading of an outcome that is not a new one. The
-CONVENTIONS.md entry adds the sentence the browser tests need ("Browser tests read the
-checkout's `config.toml` and `config.local.toml`; only data and uploads are isolated") and drops
-its restatement of requirements. The README.md entry is recommended wording; the tech-writer
-applies or rejects with its own: `just` as a requirement, the POSIX-only justfile recipes named,
-the `.venv` that start scripts create named, `--host` and `--allow-network` described together,
-the `pip install` contradiction removed, and no Windows workaround documented.
+```
+            if arg == flag and i + 1 < len(scan):
+                os.environ[env] = scan[i + 1]
+                break
+            if arg.startswith(flag + "="):
+                os.environ[env] = arg.split("=", 1)[1]
+                break
+```
 
-Scope of the ROADMAP.md note: the other override flags (`--data-dir`, `--port`,
+So `--host ""` or `--host=` sets `AGENTCHATTR_HOST` to `''`, wiping a value the user set;
+`_apply_env_overrides` then skips the empty value (`if raw is None or raw == "": continue`, ahead
+of every kind branch), and the host falls back to `server.host`. That is a defect against SPEC.md.
+The SPEC.md entry rewords the sentence so it states that one reading — an empty value, from the
+option or the variable, is ignored — and states no new outcome. The ARCHITECTURE.md entry's new
+"Server bind address" section states the mechanism for every override flag: `apply_cli_overrides`
+treats a flag with an empty value as absent, for every flag in `CLI_OVERRIDE_FLAGS`, and the first
+non-empty occurrence of a flag decides.
+
+The delta amends `ACTIVE_DESIGN.md`: its existing SPEC.md "Server bind address" entry (line 79)
+is rewritten, and an ARCHITECTURE delta entry and a Code delta entry for ARCHITECTURE.md "Server
+bind address" are added. The existing Code delta entry at line 471 is held to SPEC.md "Server bind
+address", a different section, and stays as it is. The new Code delta entry carries the code
+change as written here:
+
+**CODE:** in `apply_cli_overrides`, a flag whose value is empty — `--flag ""` or `--flag=` — is
+treated as absent: it leaves `os.environ` untouched and the scan for that flag goes on, so the
+first non-empty occurrence decides (`--host "" --host x` sets `x`). One rule in the one loop over
+`CLI_OVERRIDE_FLAGS`, applying to every flag in it; no `--host` special case. A later duplicate
+after a non-empty occurrence is still ignored. No signature changes: `git grep -nE
+"apply_cli_overrides|CLI_OVERRIDE_FLAGS" -- '*.py'` answers `config_loader.py:40`, `:41`, `:51`,
+`:73`, `run.py:52`, `:56`, `:57`, `wrapper.py:625`, `:630`, `:641`, `wrapper_api.py:42`, `:49`,
+`:66` and `tests/test_config_overrides.py`, and none of those call sites changes.
+
+**TEST:** six new test methods, one per case below (an argv and the environment it starts from),
+in the existing class `CliOverrideExtractionTests` (`tests/test_config_overrides.py`), beside its
+`apply_cli_overrides` tests; no new file. `git grep
+-n apply_cli_overrides -- tests/` answers:
+
+```
+tests/test_config_overrides.py:123:    """apply_cli_overrides() extracts CLI flags into env vars.
+tests/test_config_overrides.py:143:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:149:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:155:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:161:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:175:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:184:        config_loader.apply_cli_overrides(["run.py", "--host", "Bind-Test.Example"])
+tests/test_config_overrides.py:198:        config_loader.apply_cli_overrides(argv)
+tests/test_config_overrides.py:210:        config_loader.apply_cli_overrides(argv)
+```
+
+The cases, each argv run through `apply_cli_overrides`:
+
+- `AGENTCHATTR_HOST` set to `10.0.0.5`: `['run.py', '--host', '']` leaves it `10.0.0.5`, and
+  `['run.py', '--host=']` leaves it `10.0.0.5`. Shows SPEC.md "Server bind address", "an empty
+  value replaces nothing".
+- `AGENTCHATTR_HOST` unset: each of the same two argvs leaves it unset. Shows the same SPEC.md
+  sentence.
+- `AGENTCHATTR_HOST` unset: `['run.py', '--host', '', '--host', '10.0.0.7']` sets it to
+  `10.0.0.7`. Shows the ARCHITECTURE.md statement that the first non-empty occurrence decides.
+- `AGENTCHATTR_PORT` set to `9000`: `['run.py', '--port', '']` leaves it `9000`. Shows the
+  ARCHITECTURE.md statement that `apply_cli_overrides` ignores an empty value for every flag.
+
+Tier: unit — `apply_cli_overrides` is the interface `run.py`, `wrapper.py` and `wrapper_api.py`
+share. Oracle: the SPEC.md sentence and ARCHITECTURE.md statements each case names; the expected
+value is the environment as the case set it before the call, or the non-empty value the argv
+passes. Setup: the class's own `setUp` and `tearDown`, which save, clear and restore every
+`ENV_VARS` name, `AGENTCHATTR_HOST` and `AGENTCHATTR_PORT` among them; the real `os.environ`,
+nothing faked. Wrong implementations it fails on: today's code, which writes the empty value; a
+fix that skips the empty value but still stops at the flag's first occurrence (the `10.0.0.7` case
+reads unset); and a `--host`-only special case (the `--port` case reads `''`). Failure first: with
+the cases written and `config_loader.py` not yet changed, `just test` fails all six. Judged from
+the loop as written, which writes the first occurrence's value and then `break`s: the four `--host`
+empty-value cases read `AGENTCHATTR_HOST` as `''`; the `10.0.0.7` case reads `''` too, the scan
+stopping at the empty first occurrence; the `--port` case reads `AGENTCHATTR_PORT` as `''`. That
+failure is observed before the `config_loader.py` edit. No
+existing test changes or becomes obsolete: `test_missing_flags_do_not_touch_env` and
+`test_host_option_reaches_config_and_wins` pass unchanged.
+
+SPEC.md's "Server bind address" is otherwise settled by the code. The plan changed no host check,
+so the entry documents what `_host_allowed` (`app.py:212–231`) and the allow-list
+(`app.py:257–258`) already do — the set that opens the UI is `localhost`, any IP address literal,
+the resulting host, and every name in `server.allowed_hosts`; any other name gets a 403. SPEC.md's
+closing sentence, "The web UI accepts requests addressed to the resulting host.", is rewritten to
+state that set and that refusal.
+
+Scope of the design delta: one entry each for SPEC.md and ARCHITECTURE.md, each carrying the
+finding numbers it settles, plus the `## Code delta` entry above. The SPEC.md and ARCHITECTURE.md
+entries reword outcomes already stated; no new outcome is introduced.
+
+CONVENTIONS.md, edited by devpro:prompt-engineer: add the does-not-hold line under its title (W6);
+add the sentence the browser tests need, "Browser tests read the checkout's `config.toml` and
+`config.local.toml`; only data and uploads are isolated"; and drop its restatement of requirements,
+citing the README instead (W8).
+
+README.md, recommended wording that devpro:tech-writer applies or rejects with its own (W13):
+`just` listed as a requirement, the POSIX-only justfile recipes named, the `.venv` that the start
+scripts create named, `--host` and `--allow-network` described together, and the `pip install`
+contradiction removed.
+
+Out of scope: Windows support in the justfile. The justfile's recipes stay POSIX-only in this
+plan, and README.md documents no Windows workaround.
+
+Scope of the ROADMAP.md notes: the other override flags (`--data-dir`, `--port`,
 `--mcp-http-port`, `--mcp-sse-port` and `--upload-dir` in `config_loader.py`'s
-`CLI_OVERRIDE_FLAGS`, `:41–48`), which have no SPEC.md sentence and get a ROADMAP.md note rather
-than a fix; and a ticket "verify the iOS visualViewport branch on a device", since the iOS path
-is waived (`ACTIVE_PLAN_REVIEW.md`, "The gap the plan cannot close") and `syncVisibleHeight`'s
-branch has no device evidence.
+`CLI_OVERRIDE_FLAGS`), whose empty-value behaviour the code change covers but no SPEC.md sentence
+states, get a ROADMAP.md note; and a ticket "verify the iOS visualViewport branch on a device",
+since the iOS path is waived (`ACTIVE_PLAN_REVIEW.md`, "The gap the plan cannot close") and
+`syncVisibleHeight`'s branch has no device evidence.
 
-One commit: the design delta, its `devpro-prompt-engineer` usability review, the revision, then
-the four documents edited to the delta and `just test` / `just test-browser` re-run with the
-documents' own commands. `?v=` bumps are not part of it.
+One commit, in this order: the design delta; its devpro:python-coder test review; the
+devpro:architect revision; its devpro:prompt-engineer usability review; the devpro:architect
+revision; SPEC.md and ARCHITECTURE.md applied from the design; the `config_loader.py` change and
+its tests; CONVENTIONS.md; README.md; ROADMAP.md; then `just test` and `just test-browser` re-run.
+`?v=` bumps are not part of it.
 
-Caveat the owner settles, recorded here and not in the item: whether the justfile gains Windows
-support. The README will not document a workaround.
-
-Done-line: `just devpro-check-design` passes on the design, the prompt-engineer review's
-findings are applied, each of the four documents matches its entry's blocks except where the
-owner's recorded answer changes them, `just test` and `just test-browser` pass, and the report
-names the owner's answer to the question, the places the answer changed an entry, and the commit
-that records them.
+Done-line: `just devpro-check-design` and `just devpro-check-design-deltas-applied` pass, `just
+devpro-check-roadmap` passes, CONVENTIONS.md carries the stated sentence, the failure above was
+observed before the `config_loader.py` edit, `just test` and `just test-browser` pass, and the
+report states the tech-writer's README.md disposition and names the commit.
 
 ### PBt8 The browser-test runner: a hung script or a dead server fails loudly
 
@@ -1221,8 +1304,8 @@ guide leaves the jobs panel open, and a build whose viewport meta carries `maxim
 Lifetime: persistent. Rating: mechanical. Agent: none.
 
 Drafted from `ACTIVE_PLAN_REVIEW.md` W12, these are Notes, not items: no design change is
-wanted and no behaviour changes. Coverage: W3 by PBt3, W4 PBt4, W5–W8, W13 PBt7, W1 PBt1,
-W2 PBt2, W9 PBt8, W10 PBt9, W12 here.
+wanted and no behaviour changes. Coverage: W3 by PBt3, W4 PBt4, W5–W8, W13 and W11's
+`--host ""` item PBt7, W1 PBt1, W2 PBt2, W9 PBt8, W10 PBt9, W12 here.
 
 - **Clear Chat keeps its own row above the composer at 360px** (benn msg 309, accepted in
   claude-2 msg 316): the row exists on desktop and SPEC.md "Header and composer" does not move

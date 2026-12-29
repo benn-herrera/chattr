@@ -209,7 +209,7 @@ W2 below is what that gap let through unverified.
   Two homes for one number.
 - **`--host ""`** wipes a set `AGENTCHATTR_HOST` (`config_loader.py:74–81`), against SPEC.md:62's
   "an empty value replaces nothing". The same wipe affects every override flag; the owner's ruling
-  is in "Off this review", and only `--host` is in SPEC.md's reach.
+  is in "Off this review": the fix covers every flag, and SPEC.md states `--host`'s outcome.
 - **The wrappers' `--host`** is pinned only by the `apply_cli_overrides` tests: removing the parser
   line sends `--host X` to the agent CLI through `parse_known_args`. The design accepts this.
 
@@ -280,9 +280,10 @@ Two rulings the reviewers' findings ended at, recorded beside them:
 - **`--host ""`:** settled by the owner (claude-2 msg 324). SPEC.md:62's plain reading is that an
   empty option replaces nothing, so `--host ""` leaves the host from `AGENTCHATTR_HOST` or
   `config.toml` in force. `apply_cli_overrides` (`config_loader.py:74–81`) writes `""` into the
-  environment instead, which is a defect against SPEC.md's own section, and it is a burndown item
-  for `--host` only. The other override flags are outside SPEC.md, so they get a ROADMAP.md note
-  rather than a fix.
+  environment instead, which is a defect against SPEC.md's own section, and it is a burndown item.
+  The fix is one rule for every override flag: `apply_cli_overrides` ignores an empty value, and
+  ARCHITECTURE.md states that rule. SPEC.md states only `--host`'s outcome; the other flags have no
+  SPEC.md sentence, and that gap gets a ROADMAP.md note.
 
 ## The gap the plan cannot close
 
