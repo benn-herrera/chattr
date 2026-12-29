@@ -113,3 +113,83 @@ footer {
 body.channels-in-sidebar #channel-drawer-toggle {
     display: flex;
 }
+
+/* --- Touch targets: a hit area of at least 44 by 44 CSS pixels, centred on each control --- */
+
+/* :where() keeps these at zero specificity, so a control's own position rule still wins.
+   The stacking context keeps the hit area behind the control's own content,
+   which still takes the tap. */
+:where(button, a) {
+    position: relative;
+    z-index: 0;
+}
+
+:where(button, a)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: min(0px, calc(50% - 22px));
+}
+
+/* Controls whose neighbours or clipping container leave no room for the hit area above
+   take the full size in the layout instead. */
+header .settings-btn,
+#clear-chat-btn.ghost-btn,
+#send,
+.send-clock,
+.msg-actions button,
+.code-copy-btn,
+.jobs-back-btn,
+.job-toggle,
+.jobs-create-btn,
+.rules-remind-btn,
+.job-reply-target-btn,
+.job-reply-target-clear,
+.job-msg-actions.confirming .job-msg-confirm-yes,
+.job-msg-actions.confirming .job-msg-confirm-no,
+.todo-check,
+.dismiss-btn,
+#settings-bar .settings-btn,
+.sched-num-btns button,
+.channel-support,
+.channel-sidebar-header-add,
+.channel-sidebar-row,
+.channel-sidebar-row-actions button {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+/* Safari ignores min-height on a select that keeps its native appearance. */
+select {
+    height: 44px;
+    min-width: 44px;
+}
+
+.msg-actions {
+    flex-direction: row;
+}
+
+.msg-actions button {
+    padding: 0 4px;
+}
+
+.chat-bubble {
+    min-width: 0;
+}
+
+/* Room inside the clipping pre for the copy button's full height. */
+.msg-text pre {
+    min-height: 56px;
+}
+
+/* The phone layout opens these at once, as it does the other overlays: a panel still growing
+   from zero height clips the controls inside it. */
+#settings-bar.hidden,
+#pins-panel.hidden {
+    display: none;
+}
+
+#settings-bar {
+    overflow-y: auto;
+    transition: none;
+}

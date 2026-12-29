@@ -227,9 +227,18 @@ reports no touch points), which applies Playwright's actionability checks after 
 without tapping, succeeds within its timeout. A control the product does not render, whose centre's
 hit is neither it nor a descendant, or whose trial run fails, fails the check as a product failure
 wherever it is tapped. A tap on a message, or on a job message, lands at the centre of its text
-(`.msg-text`, `.job-msg-text`). A tap elsewhere taps `#room-title`, through the same assertions. Any
-other setup step that fails, or a precondition a check names that does not hold, is reported as a
-setup error, not as the product failing the check.
+(`.msg-text`, `.job-msg-text`). A tap elsewhere taps `#mention-toggles-row`, through the same
+assertions. It qualifies because it sits in `<footer>` (`static/index.html`), outside
+`.header-left`, the timeline and the panels, so no item the reveal keys on contains it; the footer
+stays below `#content-area`, which the phone layout's panels cover, so the row is shown in portrait
+with a panel open and in landscape; `static/style.css` hides the row only when `#mention-toggles`
+is empty and `#clear-chat-btn` is absent, and the button is always in the markup; no listener is
+bound to the row or `#mention-toggles`; no agent registers with the test server, so
+`#mention-toggles` holds no toggles and `#clear-chat-btn` sits at the row's end. Because the centre
+assertion accepts the row's descendants, a tap elsewhere also asserts that
+`document.elementFromPoint` at the row's centre returns `#mention-toggles-row` itself; any other
+hit is a setup error. Any other setup step that fails, or a precondition a check names that does
+not hold, is reported as a setup error, not as the product failing the check.
 
 Viewport widths the checks give in CSS pixels assume the browser's default 16px font size, at
 which the 48em breakpoint is 768 CSS pixels and the help guide's 56.25em threshold is 900 CSS
@@ -245,6 +254,10 @@ The setups, each through the controls a user taps:
 - *A message with a code block:* as *A message*, with the unique text followed, each on a line
   of its own, by ```` ``` ````, `x = 1` and ```` ``` ````; wait also for a `pre` inside that
   `.message`.
+- *A pinned message:* pin the setup message through its own pin control: tap the message, which
+  reveals its `.msg-actions` on a device that cannot hover, tap their `.todo-hint` (labelled
+  `pin`), and wait for the `.message` to carry the class `msg-todo-todo`. A failed wait is a setup
+  error.
 - *A job:* open the jobs panel, tap its `.jobs-create-btn`, fill `.job-create-title` with a unique
   title, tap `.create-btn`, and wait for a `.job-card` holding that title. Tapping the card opens
   the job's conversation.
@@ -359,19 +372,29 @@ contains those points; `bounding_box()` would not see a hit area a pseudo-elemen
   column, or a drawer left open after the channel is chosen, or a drawer closed by a tap on the
   current channel's row.
 - **Touch targets (new):** shows SPEC "Touch targets". At 360 CSS pixels wide, with setup a channel
-  (current), a message with a code block, a job, a job message and the channel setting on Sidebar,
-  every control below passes the hit test: every visible button, link and select in the header, in
-  the composer, and in each of the jobs, rules and pins panels, the settings bar, the channel
-  drawer, the schedule popover, the session launcher's `.session-launcher-dialog`, the help guide
-  and the setup job's conversation, open in turn; the revealed message actions (the `.msg-actions`
-  buttons, `.bubble-copy`, `.convert-job-pill` and `.code-copy-btn`) after a tap on the setup
-  message; the job message's `.job-msg-del-btn` after a tap on the setup job message, then
-  `.job-msg-confirm-yes` and `.job-msg-confirm-no` after a tap on `.job-msg-del-btn`, neither of
-  them tapped; the setup channel's `.channel-sidebar-row-actions` buttons after a tap on its row in
-  the open drawer; and, after a tap on a rule card in the rules panel, which opens its edit area,
-  the `.rule-edit-actions` buttons. The rule card comes from tapping the rules panel's
+  (current), a message with a code block, that message pinned, a job, a job message and the channel
+  setting on Sidebar, every control below passes the hit test: every visible button, link and
+  select in the header, in the composer, and in each of the jobs, rules and pins panels, the
+  settings bar, the channel drawer, the schedule popover, the session launcher's
+  `.session-launcher-dialog`, the help guide and the setup job's conversation, open in turn; the
+  revealed message actions (the `.msg-actions` buttons, `.bubble-copy`, `.convert-job-pill` and
+  `.code-copy-btn`) after a tap on the setup message; the job message's `.job-msg-del-btn` after a
+  tap on the setup job message, then `.job-msg-confirm-yes` and `.job-msg-confirm-no` after a tap
+  on `.job-msg-del-btn`, neither of them tapped; the buttons of the pinned message's `.todo-item`
+  in `#pins-list`, the item holding the setup message's text, with `#pins-panel` opened through
+  `#pins-toggle` after the pin, where an absent item is a named precondition that does not hold, so
+  a setup error; the setup channel's `.channel-sidebar-row-actions` buttons after a tap on its row
+  in the open drawer; and, after a tap on a rule card in the rules panel, which opens its edit
+  area, the `.rule-edit-actions` buttons. The rule card comes from tapping the rules panel's
   `.jobs-create-btn`, filling `.rule-create-text` with a unique text and pressing Enter; a rule the
-  user writes goes straight to draft and shows in the panel. Oracle: SPEC's 44 CSS pixel minimum.
+  user writes goes straight to draft and shows in the panel. In the channel drawer's check alone, a
+  control counts as visible only where its effective opacity, as defined above and computed by the
+  harness's `phoneLayoutTest.opacity`, is above 0, so that check passes over the
+  `.channel-sidebar-row-actions` buttons of unrevealed rows, which sit at opacity 0. The other sets
+  keep controls at opacity 0: the schedule popover, the help guide and the job message's confirm
+  buttons fade in from opacity 0, so their check would otherwise skip them. The row actions stay
+  covered by the check after a tap on the setup channel's row, which, like the other checks after a
+  tap, takes the revealed controls whatever their opacity. Oracle: SPEC's 44 CSS pixel minimum.
   Fails on: the desktop icon buttons left at their glyph size, or a hit area enlarged in one axis
   only.
 - **Tap reveals hover controls (new):** shows SPEC "Controls revealed on hover". Precondition:

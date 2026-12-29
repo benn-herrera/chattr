@@ -210,6 +210,14 @@ header h1 {
     pointer-events: auto;
 }
 
+@media (hover: none) {
+    .header-left.touch-revealed .discord-pill {
+        opacity: 1;
+        transform: translateX(0);
+        pointer-events: auto;
+    }
+}
+
 .discord-pill:hover {
     background: rgba(88, 101, 242, 0.25);
     color: #7289da;
@@ -876,6 +884,7 @@ main#timeline {
 }
 
 .message:hover .bubble-copy { opacity: 0.5; }
+@media (hover: none) { .message.touch-revealed .bubble-copy { opacity: 0.5; } }
 .bubble-copy:hover { opacity: 1 !important; color: var(--text); background: var(--white-08); }
 .bubble-copy.copied { opacity: 1 !important; color: var(--online); }
 
@@ -891,6 +900,12 @@ main#timeline {
 
 .message:hover .msg-actions {
     opacity: 1;
+}
+
+@media (hover: none) {
+    .message.touch-revealed .msg-actions {
+        opacity: 1;
+    }
 }
 
 /* --- Todo strip --- */
@@ -1435,6 +1450,7 @@ main#timeline {
 }
 
 #channel-bar:hover .channel-add { opacity: 1; }
+@media (hover: none) { #channel-bar .channel-add { opacity: 1; } }
 .channel-add:hover { color: var(--accent); }
 
 .channel-add.disabled {
@@ -1710,6 +1726,13 @@ main#timeline {
 .channel-sidebar-row:hover .channel-sidebar-row-actions {
     opacity: 1;
     pointer-events: auto;
+}
+
+@media (hover: none) {
+    .channel-sidebar-row.touch-revealed .channel-sidebar-row-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .channel-sidebar-row-actions button {
@@ -2667,6 +2690,7 @@ body.channels-in-sidebar #channel-bar {
 }
 
 pre:hover .code-copy-btn { opacity: 1; }
+@media (hover: none) { .message.touch-revealed .code-copy-btn { opacity: 1; } }
 .code-copy-btn:hover { color: var(--text); background: var(--white-12); }
 
 /* --- Image modal --- */
@@ -2946,6 +2970,13 @@ pre:hover .code-copy-btn { opacity: 1; }
 
 .message:hover .bubble-role { opacity: 0.4; max-width: 120px; padding: 1px 6px; color: var(--bubble-color, var(--text-dim)); }
 .message:hover .bubble-role.has-role { opacity: 0.7; }
+@media (hover: none) {
+    .message.touch-revealed .bubble-role {
+        opacity: 0.4; max-width: 120px; padding: 1px 6px;
+        color: var(--bubble-color, var(--text-dim));
+    }
+    .message.touch-revealed .bubble-role.has-role { opacity: 0.7; }
+}
 .bubble-role:hover { opacity: 1 !important; background: color-mix(in srgb, var(--bubble-color, var(--text-dim)) 25%, transparent); }
 
 /* --- Bubble role picker popup --- */
@@ -3081,6 +3112,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     cursor: pointer;
 }
 .pill-custom-chip:hover .pill-custom-trash { opacity: 0.8; }
+@media (hover: none) { .pill-custom-chip .pill-custom-trash { opacity: 0.8; } }
 .pill-custom-trash:hover { opacity: 1 !important; color: var(--error-color); }
 .pill-custom-confirm {
     display: none;

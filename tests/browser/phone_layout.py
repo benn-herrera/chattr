@@ -57,9 +57,10 @@ window.phoneLayoutTest = {
         for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
         return o;
     },
-    hitFailures(selector, visibleOnly) {
+    hitFailures(selector, visibleOnly, opaqueOnly) {
         const els = [...document.querySelectorAll(selector)]
-            .filter(el => !visibleOnly || this.visible(el));
+            .filter(el => (!visibleOnly || this.visible(el))
+                && (!opaqueOnly || this.opacity(el) > 0));
         if (!els.length) return [`nothing matches ${selector}`];
         const out = [];
         for (const el of els) {
@@ -168,7 +169,15 @@ def press(locator):
 
 
 def tap_elsewhere(page):
-    press(page.locator('#room-title'))
+    row = page.locator('#mention-toggles-row')
+    hit = row.evaluate('''el => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit === el ? null : hit ? phoneLayoutTest.describe(hit) : 'nothing';
+    }''')
+    if hit:
+        raise SetupError(f'the centre of #mention-toggles-row hits {hit}, not the row itself')
+    press(row)
 
 
 def rect(page, selector):
@@ -238,8 +247,9 @@ def expect_opacity(locator, positive, what):
         raise AssertionError(f'{what} has effective opacity {opacity(locator)}, expected {want}') from None
 
 
-def hit_failures(page, selector, visible_only=True):
-    return page.evaluate('([s, v]) => phoneLayoutTest.hitFailures(s, v)', [selector, visible_only])
+def hit_failures(page, selector, visible_only=True, opaque_only=False):
+    return page.evaluate('([s, v, o]) => phoneLayoutTest.hitFailures(s, v, o)',
+                         [selector, visible_only, opaque_only])
 
 
 def controls_in(container):
@@ -258,6 +268,13 @@ def send_message(page, code_block=False):
         if code_block:
             expect(message.locator('pre')).to_have_count(1)
     return message
+
+
+def pin_message(page, message):
+    with setup('a pinned message'):
+        press(message.locator('.msg-text'))
+        press(message.locator('.todo-hint'))
+        expect(message).to_have_class(re.compile(r'\bmsg-todo-todo\b'))
 
 
 def create_job(page):
@@ -512,8 +529,8 @@ def touch_targets(run):
     page = run.page(360)
     failures = []
 
-    def check(selector, visible_only=True):
-        failures.extend(hit_failures(page, selector, visible_only))
+    def check(selector, visible_only=True, opaque_only=False):
+        failures.extend(hit_failures(page, selector, visible_only, opaque_only))
 
     set_channel_setting(page, 'top')
     channel = create_channel(page)
@@ -548,7 +565,15 @@ def touch_targets(run):
     check('.rule-card.editing .rule-edit-actions button', visible_only=False)
     press(page.locator('#rules-toggle'))
 
-    for opener, panel in (('#pins-toggle', '#pins-panel'), ('#settings-toggle', '#settings-bar'),
+    pin_message(page, message)
+    press(page.locator('#pins-toggle'))
+    first_line = message.locator('.msg-text').inner_text().split('\n')[0]
+    if page.locator('#pins-list .todo-item').filter(has_text=first_line).count() == 0:
+        raise SetupError(f'#pins-list holds no .todo-item with "{first_line}"')
+    check(controls_in('#pins-panel'))
+    press(page.locator('#pins-toggle'))
+
+    for opener, panel in (('#settings-toggle', '#settings-bar'),
                           ('#schedule-btn', '#schedule-popover')):
         press(page.locator(opener))
         check(controls_in(panel))
@@ -568,7 +593,7 @@ def touch_targets(run):
     drawer = page.locator('#channel-drawer-toggle')
     if drawer.is_visible():
         press(drawer)
-        check(controls_in('#channel-sidebar'))
+        check(controls_in('#channel-sidebar'), opaque_only=True)
         row = f'#channel-sidebar .channel-sidebar-row[data-channel="{channel}"]'
         press(page.locator(f'{row} .channel-sidebar-row-label'))
         check(f'{row} .channel-sidebar-row-actions button', visible_only=False)

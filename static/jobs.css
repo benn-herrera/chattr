@@ -583,6 +583,12 @@ body.archive-no-select * {
     opacity: 1;
 }
 
+@media (hover: none) {
+    .job-msg.touch-revealed .job-msg-actions {
+        opacity: 1;
+    }
+}
+
 .job-msg-actions.confirming .job-msg-delete-label,
 .job-msg-actions.confirming .job-msg-confirm-yes,
 .job-msg-actions.confirming .job-msg-confirm-no {
@@ -1053,6 +1059,7 @@ body.archive-no-select * {
 }
 
 .message:hover .convert-job-pill { opacity: 0.8; }
+@media (hover: none) { .message.touch-revealed .convert-job-pill { opacity: 0.8; } }
 .convert-job-pill:hover {
     opacity: 1 !important;
     color: var(--bubble-color, var(--text));

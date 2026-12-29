@@ -534,6 +534,47 @@ static/jobs.css:1056:.convert-job-pill:hover {
   clears `touch-revealed` on `.message`, `.job-msg`, `.channel-sidebar-row` and `.header-left`.
 - `static/index.html`: `?v=` bumps for each changed file it references, by `<link href>` or
   `<script src>`.
+- `tests/browser/phone_layout.py`: in `tap_elsewhere` (`command grep -n -A1 'def tap_elsewhere'
+  tests/browser/phone_layout.py` answers `170:def tap_elsewhere(page):` and
+  `171-    press(page.locator('#room-title'))`), `tap_elsewhere` taps `#mention-toggles-row`
+  instead of `#room-title`, and first raises `SetupError` unless `document.elementFromPoint` at the
+  row's centre returns the row itself, as ACTIVE_DESIGN.md's harness rules require. `#room-title`
+  is inside `.header-left`, so tapping it reveals the Discord link instead of hiding it.
+- `tests/browser/phone_layout.py`: in `touch_targets`, the pins panel is checked with the setup
+  message pinned, as ACTIVE_DESIGN.md's setup *A pinned message* and its "Touch targets" check
+  state. `command grep -n -B2 -A1 'for opener, panel in (' tests/browser/phone_layout.py` answers:
+
+  ```
+  557-    press(page.locator('#rules-toggle'))
+  558-
+  559:    for opener, panel in (('#pins-toggle', '#pins-panel'), ('#settings-toggle', '#settings-bar'),
+  560-                          ('#schedule-btn', '#schedule-popover')):
+  ```
+
+  `('#pins-toggle', '#pins-panel')` leaves that loop's tuple. Between line 557 and the loop,
+  `touch_targets` calls a new setup `pin_message(page, message)`, placed after `send_message` in
+  the file's Setups section: inside `with setup('a pinned message'):` it presses the message's
+  `.msg-text`, presses its `.todo-hint`, and waits with
+  `expect(message).to_have_class(re.compile(r'\bmsg-todo-todo\b'))`. Then `touch_targets` presses
+  `#pins-toggle`, raises `SetupError` unless `#pins-list .todo-item` filtered by the first line of
+  the message's `.msg-text` inner text, its unique text, is present, runs
+  `check(controls_in('#pins-panel'))`, and presses `#pins-toggle` again.
+- `tests/browser/phone_layout.py`: the channel drawer's check alone passes over controls whose
+  effective opacity is 0, as ACTIVE_DESIGN.md's "Touch targets" check states, so it skips
+  unrevealed rows' `.channel-sidebar-row-actions` buttons. `command grep -n "hitFailures(selector,
+  visibleOnly)\|filter(el => !visibleOnly\|^def hit_failures\|phoneLayoutTest.hitFailures(s,
+  v)\|def check(selector\|failures.extend(hit_failures\|check(controls_in('#channel-sidebar'))"
+  tests/browser/phone_layout.py` answers lines 60, 62, 249, 250, 530, 531 and 594. `hitFailures`
+  takes a third parameter `opaqueOnly`, and line 62 becomes `.filter(el => (!visibleOnly ||
+  this.visible(el)) && (!opaqueOnly || this.opacity(el) > 0));`. `hit_failures` and `check` each
+  gain `opaque_only=False` and pass it through: `hit_failures` evaluates `([s, v, o]) =>
+  phoneLayoutTest.hitFailures(s, v, o)` with `[selector, visible_only, opaque_only]`. Line 594
+  becomes `check(controls_in('#channel-sidebar'), opaque_only=True)`. `visible` itself does not
+  change, since `press`'s centre assertion uses it too. No other check passes `opaque_only`; the
+  schedule popover, help guide and job confirm buttons are at opacity 0 while they fade in, and
+  must stay checked.
+
+Apart from these three `phone_layout.py` edits, nothing in the file changes.
 
 Failure to observe first: P7's run shows both checks failing; observe "Tap reveals hover
 controls" still failing once the `(hover: none)` blocks exist but before the listener is written.

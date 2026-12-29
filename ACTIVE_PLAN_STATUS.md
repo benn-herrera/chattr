@@ -11,7 +11,7 @@
 | P5 | landed | expert | persistent | 69j0mlvo6w 2w8t5f62h3 60cafz2xlg x8v1u48wgf | |
 | P6 | landed | expert | shipped | 0arqx56z6w wku5wg4rk9 | |
 | P7 | landed | expert | shipped | hccx9wgxf4 tswnsris4w o5mjqs1xue o6bi9frani 3kef2fbvlo 5t3ftv1gyw tb17g7k7qt | |
-| P8 | dispatchable | expert | shipped | | |
+| P8 | landed | expert | shipped | bu2c6dc5n0 3fpe8n2d5f rht4lx3ftq 1bwhw9n0un q1ho7fhj4j 521zvdlaee tlx1zg2u51 vnn8t6eh1p taqux2shb5 vq6ov864gw qf6wrpxdvf nvladkpvun my0akujyc9 | |
 | P9 | dispatchable | expert | persistent | | |
 | PB | dispatchable | expert | persistent | | |
 | P1b | landed | mechanical | persistent | xdoid25p4v jgx59ulre1 |  |

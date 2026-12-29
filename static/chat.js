@@ -340,6 +340,17 @@ function init() {
         if (e.matches) closeOtherPanels(null);
     });
 
+    // Capture phase: controls inside an item stop their click from bubbling.
+    const hoverNoneQuery = window.matchMedia('(hover: none)');
+    document.addEventListener('click', (e) => {
+        if (!hoverNoneQuery.matches) return;
+        const item = e.target.closest('.message, .job-msg, .channel-sidebar-row, .header-left');
+        document.querySelectorAll('.touch-revealed').forEach(el => {
+            if (el !== item) el.classList.remove('touch-revealed');
+        });
+        if (item) item.classList.add('touch-revealed');
+    }, true);
+
     // Dismiss channel edit controls when clicking outside channel bar
     document.addEventListener('click', (e) => {
         if (!e.target.closest('#channel-bar')) {
