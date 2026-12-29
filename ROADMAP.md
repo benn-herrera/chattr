@@ -55,6 +55,15 @@ viewports `tests/browser/phone_layout.py` uses have been measured, among them 36
 At 360 by 480 the `#input::placeholder` text (`static/style.css`) is clipped mid-line inside its
 own field. It is not drawn under a control.
 
+### A wide room subtitle takes the header's second row and pushes `#agent-status` to a third
+
+In the phone layout a non-empty `#room-subtitle` shares the header's second row with
+`#agent-status`, and the subtitle keeps its content width (the `#room-subtitle` rule in
+`static/mobile.css`). `ROOM_SUBTITLE_MAX` in `app.py` allows 40 characters. A subtitle of wide
+glyphs, or one under a larger default font, can be wider than the row's about 344px at 360px,
+and then takes the whole second row and pushes `#agent-status` to a third. No browser check
+covers it: the check's 40-glyph subtitle measures about 216px.
+
 ## Browser checks
 
 ### A delisted channel's row may sit in the collapsed Archive group
