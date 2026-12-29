@@ -78,6 +78,14 @@ part.
   rules of `.channel-add` in `#channel-bar` and of `.pill-custom-trash` in a `.pill-custom-chip`
   with no item class, showing them at all times: a tap on their item switches the channel or picks
   the role, so it cannot also reveal them.
+  A control hidden until its user reveals its item stays a hit target at all times, so a tap's
+  `click` reaches it and not the item around it. The delegated listener runs on `document` in
+  the capture phase. On a `click` at a button, a link or a select inside an item carrying no
+  `touch-revealed` class — `.message`, `.job-msg`, `.channel-sidebar-row`, `.header-left` — it
+  sets that class on the item and calls `stopPropagation()` and `preventDefault()`: the first
+  tap reveals the item and no later `click` handler fires, and a tap anywhere else reveals or
+  works as before. The class removal the listener already does for every other tap stays as it
+  is.
 - **Help guide threshold:** the help guide's own switch between anchored and stacked cards is a
   separate fact: 56.25em, the width that anchored cards need. `static/core.js` creates
   `window.helpAnchoredQuery` with `window.matchMedia('(min-width: 56.25em)')`, next to

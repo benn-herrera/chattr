@@ -13,16 +13,17 @@
 | P7 | landed | expert | shipped | hccx9wgxf4 tswnsris4w o5mjqs1xue o6bi9frani 3kef2fbvlo 5t3ftv1gyw tb17g7k7qt | |
 | P8 | landed | expert | shipped | bu2c6dc5n0 3fpe8n2d5f rht4lx3ftq 1bwhw9n0un q1ho7fhj4j 521zvdlaee tlx1zg2u51 vnn8t6eh1p taqux2shb5 vq6ov864gw qf6wrpxdvf nvladkpvun my0akujyc9 | |
 | P9 | landed | expert | persistent | xjbzmw3rlv sxyql16gzf qy594itv5e kruy7rl9at 22dk4b53h8 | |
-| PB | in progress | expert | persistent | 22ql8qmh2c uguzpgnm2d t7pv8i7ktn d8tkumbr18 | |
+| PB | landed | expert | persistent | 22ql8qmh2c uguzpgnm2d t7pv8i7ktn d8tkumbr18 | |
 | P1b | landed | mechanical | persistent | xdoid25p4v jgx59ulre1 |  |
 | P7b | landed | expert | shipped | p7ty0hsw3m dbcwbaitfo h5lva8b4j9 ru6e1evki0 2869ghtg1d l2w88sgws4 5lnptzziqs |  |
-| PBt1 | drafted | expert | shipped | d3h729mg3v |  |
-| PBt2 | drafted | expert | shipped |  |  |
-| PBt3 | drafted | expert | shipped |  |  |
-| PBt4 | drafted | mechanical | shipped |  |  |
-| PBt5 | drafted | mechanical | shipped |  |  |
-| PBt6 | drafted | expert | shipped |  |  |
-| PBt7 | drafted | expert | persistent |  |  |
+| PBt1 | landed | expert | shipped | d3h729mg3v ym5j2sq3s9 8bngrcyqpg 8no35koswd 2z0k49nffk lbr1z5re5f 8msqba69vv b1ssw9le8w 2lhs480rpp |  |
+| PBt2 | dispatchable | expert | shipped |  |  |
+| PBt3 | dispatchable | expert | shipped |  |  |
+| PBt4 | dispatchable | mechanical | shipped |  |  |
+| PBt5 | dispatchable | mechanical | shipped |  |  |
+| PBt6 | dispatchable | expert | shipped |  |  |
+| PBt7 | dispatchable | expert | shipped |  |  |
 | PBt8 | landed | mechanical | persistent | vv7fak1gew |  |
-| PBt9 | drafted | expert | persistent |  |  |
-| PBt11 | drafted | mechanical | persistent |  |  |
+| PBt9 | dispatchable | expert | persistent |  |  |
+| PBt11 | dispatchable | mechanical | persistent |  |  |
+| PBt12 | drafted | mechanical | shipped |  |  |

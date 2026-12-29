@@ -41,6 +41,7 @@ let schedulesList = [];  // array of schedule objects from server
 // Using defineProperty so live values are always returned.
 Object.defineProperty(window, 'SESSION_TOKEN', { get() { return SESSION_TOKEN; } });
 Object.defineProperty(window, 'activeChannel', { get() { return activeChannel; } });
+Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } });
 Object.defineProperty(window, 'channelList', { get() { return channelList; }, set(v) { channelList = v; } });
 Object.defineProperty(window, 'channelUnread', { get() { return channelUnread; }, set(v) { channelUnread = v; } });
 window._setActiveChannel = function(v) { activeChannel = v; };
@@ -340,11 +341,24 @@ function init() {
         if (e.matches) closeOtherPanels(null);
     });
 
-    // Capture phase: controls inside an item stop their click from bubbling.
+    // Capture phase: a hidden control stays a hit target, so the first tap on one reveals its
+    // item and every later click handler, the control's and the item's, is kept from firing.
     const hoverNoneQuery = window.matchMedia('(hover: none)');
     document.addEventListener('click', (e) => {
         if (!hoverNoneQuery.matches) return;
         const item = e.target.closest('.message, .job-msg, .channel-sidebar-row, .header-left');
+        // Only the controls the item's hover rule hides: links and .decision-choice stay visible.
+        const hidden = item && (item.matches('.message')
+            ? '.msg-actions button, .convert-job-pill, .bubble-copy, .code-copy-btn'
+            : item.matches('.job-msg') ? '.job-msg-actions button' : null);
+        const control = hidden && !item.classList.contains('touch-revealed')
+            && e.target.closest(hidden);
+        if (control) {
+            item.classList.add('touch-revealed');
+            e.stopPropagation();
+            e.preventDefault();
+            return;
+        }
         document.querySelectorAll('.touch-revealed').forEach(el => {
             if (el !== item) el.classList.remove('touch-revealed');
         });

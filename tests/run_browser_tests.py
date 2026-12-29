@@ -71,11 +71,15 @@ def main() -> int:
                     print(f"{exc}\n--- server output ---\n{log.read_text(encoding='utf-8')}")
                     return 1
                 failed = []
-                for script in sorted(BROWSER_DIR.glob("*.py")):
+                # A script that names extra arguments after the URL takes them, e.g. phone_layout
+                # takes the MCP HTTP port; one that names none gets the URL alone.
+                arguments = {script: [url] for script in sorted(BROWSER_DIR.glob("*.py"))}
+                arguments[BROWSER_DIR / "phone_layout.py"].append(str(ports[1]))
+                for script, argv in arguments.items():
                     print(f"=== {script.name}", flush=True)
                     try:
                         status = subprocess.run(
-                            [sys.executable, str(script), url], cwd=ROOT,
+                            [sys.executable, str(script), *argv], cwd=ROOT,
                             stdin=subprocess.DEVNULL, timeout=SCRIPT_TIMEOUT,
                         ).returncode
                     except subprocess.TimeoutExpired:

@@ -1,11 +1,12 @@
 """Phone-layout checks in the real browser UI.
 
-`just test-browser` runs this script; it takes the server's URL as its one
-argument (http://127.0.0.1:PORT). Each check runs in Chromium with Playwright's
-`Pixel 7` descriptor and in WebKit with its `iPhone 13` descriptor, except
-"Desktop unchanged", which runs once in Chromium at 1280 by 900 with a mouse.
-Every check creates what it needs through the page under per-run unique names,
-because all checks in both engines share one server. Nothing is faked.
+`just test-browser` runs this script; it takes the server's URL as its first
+argument (http://127.0.0.1:PORT) and the server's MCP HTTP port as the second.
+Each check runs in Chromium with Playwright's `Pixel 7` descriptor and in WebKit
+with its `iPhone 13` descriptor, except "Desktop unchanged", which runs once in
+Chromium at 1280 by 900 with a mouse. Every check creates what it needs through
+the page under per-run unique names, because all checks in both engines share
+one server. Nothing is faked.
 
 Each check prints `PASS <name> <engine>`, `FAIL <name> <engine>: <reason>` for
 the product failing it, `SETUP ERROR ...` for a setup step or precondition that
@@ -15,17 +16,23 @@ wherever it is tapped, a setup step included. Any result but PASS makes
 the script exit 1, after every check has run.
 """
 import argparse
+import asyncio
 import itertools
 import re
 import sys
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
 from playwright.sync_api import expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 RUN = uuid.uuid4().hex[:8]
 COUNTER = itertools.count(1)
+# Seeds a decision card over MCP: no agent family, so identity needs no registered session.
+SENDER = f'probe {RUN}'
 DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
 ENGINES = [('chromium', 'Pixel 7'), ('webkit', 'iPhone 13')]
 
@@ -268,6 +275,36 @@ def send_message(page, code_block=False):
         if code_block:
             expect(message.locator('pre')).to_have_count(1)
     return message
+
+
+async def _chat_send(url, arguments):
+    async with streamablehttp_client(url) as (read, write, _):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool('chat_send', arguments)
+    text = ' '.join(getattr(part, 'text', '') for part in result.content)
+    if result.isError or 'id=' not in text:
+        raise SetupError(f'chat_send {arguments["message"]!r} returned {text}')
+    return int(re.search(r'id=(\d+)', text).group(1))
+
+
+def chat_send(url, arguments):
+    """Posts one message over MCP in a thread: Playwright's sync API holds this thread's loop."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(asyncio.run, _chat_send(url, arguments)).result()
+
+
+def send_decision_card(page, choices=('yes', 'no')):
+    """Posts an open decision card over MCP and returns its message id."""
+    url = f'http://127.0.0.1:{MCP_PORT}/mcp'
+    with setup('a decision card'):
+        # The store's first id is 0 and the card resolves by id, so a plain message goes first.
+        chat_send(url, {'sender': SENDER, 'message': unique('Phone seed')})
+        id = chat_send(url, {'sender': SENDER, 'message': unique('Phone decision'),
+                             'choices': list(choices)})
+        card = page.locator(f'.message[data-id="{id}"]')
+        expect(card.locator('.decision-choice')).to_have_count(len(choices))
+    return id
 
 
 def pin_message(page, message):
@@ -642,10 +679,34 @@ def touch_targets(run):
     assert not failures, f'{len(failures)} controls fail the 44px hit test: {failures}'
 
 
+def settle_timeline(page):
+    """Waits for the timeline to finish growing to its full height and scroll to the bottom.
+
+    A reused WebKit browser lays a fresh batch of messages out in steps, so a tap taken before
+    it settles lands on the footer row instead of the control it aims at.
+    """
+    page.wait_for_function(
+        """() => {
+            const timeline = document.getElementById('timeline');
+            return timeline.scrollHeight - timeline.clientHeight - timeline.scrollTop <= 1;
+        }""", timeout=5000)
+
+
 def reveal_cycle(page, control, tap_target, what):
     expect_opacity(control, False, f'{what} before the tap')
     press(tap_target)
     expect_opacity(control, True, f'{what} after the tap')
+
+
+def tap_at_centre(page, control):
+    """Sends a tap at the control's centre without waiting on what the hit test there returns."""
+    control.evaluate('el => el.scrollIntoView({block: "center", inline: "center"})')
+    box = control.evaluate('e => e.getBoundingClientRect().toJSON()')
+    x, y = box['left'] + box['width'] / 2, box['top'] + box['height'] / 2
+    if page.evaluate('navigator.maxTouchPoints') > 0:
+        page.touchscreen.tap(x, y)
+    else:
+        page.mouse.click(x, y)
 
 
 def tap_reveals_hover_controls(run):
@@ -740,9 +801,107 @@ def desktop_unchanged(run):
     expect_opacity(page.locator('#channel-add-btn'), True, '#channel-add-btn while #channel-bar is hovered')
 
 
-PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value, composer_above_the_keyboard,
-                panels_are_one_at_a_time_overlays, channel_drawer, touch_targets,
-                tap_reveals_hover_controls]
+def in_delete_mode(page):
+    return page.evaluate('document.getElementById("messages").classList.contains("delete-mode")')
+
+
+def a_hidden_control_takes_no_tap(run):
+    page = run.page(360)
+    message = send_message(page)
+    settle_timeline(page)
+    actions = message.locator('.msg-actions')
+    id = message.get_attribute('data-id')
+
+    def replying_to():
+        return page.evaluate('() => replyingTo && String(replyingTo.id)')
+
+    expect_opacity(actions, False, '.msg-actions before the first tap')
+    tap_at_centre(page, actions.locator('.reply-btn'))
+    replying = replying_to()
+    assert replying is None, \
+        f'the first tap on the unrevealed .reply-btn set replyingTo.id to {replying}'
+    expect(message.locator('#reply-preview'), 'the first tap opened a reply preview') \
+        .to_have_count(0)
+
+    # The first tap reveals and runs nothing, so the message stays revealed and the next tap acts.
+    revealed = message.evaluate('el => el.classList.contains("touch-revealed")')
+    assert revealed, 'the first tap on the unrevealed .reply-btn did not reveal the message'
+    press(message.locator('.reply-btn'))
+    preview = page.locator('#reply-preview')
+    expect(preview, 'the tap on the revealed .reply-btn shows a reply preview').to_have_count(1)
+
+    # The open reply grows the footer and shortens the timeline, so the delete half cancels it
+    # first and waits for the timeline to settle before measuring the control's centre.
+    press(preview.locator('.reply-cancel'))
+    expect(preview, 'the cancelled reply').to_have_count(0)
+    settle_timeline(page)
+    tap_elsewhere(page)
+    expect_opacity(actions, False, '.msg-actions before the first tap on .delete-btn')
+    tap_at_centre(page, actions.locator('.delete-btn'))
+    assert not in_delete_mode(page), \
+        'the first tap on the unrevealed .delete-btn entered delete mode'
+
+    revealed = message.evaluate('el => el.classList.contains("touch-revealed")')
+    assert revealed, 'the unrevealed .delete-btn did not reveal the message on the second tap'
+    press(message.locator('.delete-btn'))
+    assert in_delete_mode(page), 'the tap on the revealed .delete-btn did not enter delete mode'
+    press(page.locator('.delete-bar-confirm'))
+    assert not in_delete_mode(page), '.delete-bar-confirm did not leave delete mode'
+    expect(message).to_have_count(0)
+
+    tap_elsewhere(page)
+
+    create_job(page)
+    job_message = send_job_message(page)
+    job_actions = job_message.locator('.job-msg-actions')
+    expect_opacity(job_actions, False, '.job-msg-actions before the first tap on .job-msg-del-btn')
+    tap_at_centre(page, job_message.locator('.job-msg-del-btn'))
+    assert job_actions.evaluate('e => e.classList.contains("confirming")') is False, \
+        'the first tap on the unrevealed .job-msg-del-btn started its confirming state'
+
+    assert job_message.evaluate('el => el.classList.contains("touch-revealed")'), \
+        'the unrevealed .job-msg-del-btn did not reveal its item'
+    expect_opacity(job_actions, True, '.job-msg-actions after the first tap on .job-msg-del-btn')
+    press(job_message.locator('.job-msg-del-btn'))
+    confirm = job_message.locator('.job-msg-confirm-yes')
+    expect(confirm, '.job-msg-confirm-yes after the revealed .job-msg-del-btn acts') \
+        .to_be_visible()
+    press(job_message.locator('.job-msg-confirm-no'))
+    expect(confirm, '.job-msg-confirm-yes after .job-msg-confirm-no').to_have_count(0)
+
+    card_id = send_decision_card(page)
+    card = page.locator(f'.message[data-id="{card_id}"]')
+    choice = card.locator('.decision-choice').filter(has_text='yes')
+    # The job view covers the timeline, and a second message arriving in the list moves the
+    # card's rectangle between a read of the point and the tap sent there. Close the job view,
+    # stop the page following new messages, then settle and read the point while nothing moves.
+    page.evaluate('() => closeOtherPanels(null)')
+    page.wait_for_timeout(300)
+    page.evaluate('''() => {
+        autoScroll = false;
+        const timeline = document.getElementById('timeline');
+        timeline.scrollTop = timeline.scrollHeight;
+    }''')
+    page.wait_for_timeout(300)
+    point = choice.evaluate('''el => {
+        const r = el.getBoundingClientRect();
+        return {x: r.left + r.width / 2, y: r.top + r.height / 2,
+                miss: phoneLayoutTest.centreMiss(el)};
+    }''')
+    assert point['miss'] is None, f'the unrevealed .decision-choice centre {point["miss"]}'
+    if page.evaluate('navigator.maxTouchPoints') > 0:
+        page.touchscreen.tap(point['x'], point['y'])
+    else:
+        page.mouse.click(point['x'], point['y'])
+    expect(card.locator('.decision-resolved'), 'the card after the tap on the unrevealed choice') \
+        .to_have_text(re.compile(r'\byes\b'))
+    expect(card.locator('.decision-choice'), 'the choice buttons after the card resolved') \
+        .to_have_count(0)
+
+
+PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value,
+                composer_above_the_keyboard, panels_are_one_at_a_time_overlays, channel_drawer,
+                touch_targets, a_hidden_control_takes_no_tap, tap_reveals_hover_controls]
 
 
 def run_check(check, run):
@@ -765,9 +924,12 @@ def run_check(check, run):
 
 
 def main():
+    global MCP_PORT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', help='URL of the isolated test app')
+    parser.add_argument('mcp_port', type=int, help='the server\'s MCP HTTP port')
     args = parser.parse_args()
+    MCP_PORT = args.mcp_port
     passed = True
     with sync_playwright() as playwright:
         for engine, device_name in ENGINES:
@@ -778,7 +940,8 @@ def main():
                 for check in PHONE_CHECKS:
                     passed &= run_check(check, Run(browser, args.url, engine, device_name, device))
                 if engine == 'chromium':
-                    passed &= run_check(desktop_unchanged, Run(browser, args.url, engine, None, DESKTOP))
+                    passed &= run_check(
+                        desktop_unchanged, Run(browser, args.url, engine, None, DESKTOP))
             finally:
                 browser.close()
     sys.exit(0 if passed else 1)

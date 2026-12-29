@@ -667,15 +667,27 @@ Lifetime: shipped. Rating: expert. Agent: devpro-web-app-expert.
 
 Drafted from `ACTIVE_PLAN_REVIEW.md` W1 and the tap-to-reveal assertions in W10.
 
-From W1: `static/style.css:893` (`.msg-actions`, opacity 0, no `pointer-events: none`) leaves
-the `del` and `reply` buttons of an unrevealed message tappable, and P8's 44×44 sizing
-(`static/mobile.css:140–141`) trebled the area; the probe ran `deleteClick`, and `startReply` in
+From W1: `.msg-actions` (`static/style.css:893`) is at `opacity: 0` (`:897`), revealed on
+`(hover: none)` by `.message.touch-revealed` (`:904–908`), and is no `pointer-events: none`; so
+the `del` and `reply` buttons of an unrevealed message stay tappable, and P8's 44×44 sizing
+(`static/mobile.css:140–141`) trebled the area. The probe ran `deleteClick`, and `startReply` in
 Chromium, from a tap at an invisible button's centre. The same holds wherever a control is
 hidden until its item is tapped; the review names `.bubble-copy`, `.convert-job-pill`
 (`static/jobs.css:1043`), `.bubble-role`, `.code-copy-btn` and `.job-msg-actions`, and the
-tap-to-reveal listener's items (`static/chat.js:341–353`) add `.channel-sidebar-row` and
+tap-to-reveal listener's items (`static/chat.js:344–353`) add `.channel-sidebar-row` and
 `.header-left`. `#channel-bar .channel-add` and `.pill-custom-chip .pill-custom-trash` already
 show without a tap, and `.job-msg-actions.confirming` keeps its reveal.
+
+**The settled rule (the owner's ruling, claude-2 msg 342).** A hidden control stays a hit target:
+the tap lands on it, and the reveal listener is what stops it from acting. The reveal state has
+one home, the item's `.touch-revealed`, and the listener reads it before setting it: a tap on a
+control inside an item not yet revealed sets the class and stops the event, running neither the
+control's handler nor the message's, where the item's hidden controls are opacity-hidden
+(`.message`, `.job-msg` — the exemption's reason is in Scope below); any other tap passes
+through as it does today. The implementer's earlier attempt, `pointer-events: none` on the
+hidden controls with `.action-fire` stamping at render time and a document-wide class swap, is
+dropped: it made the control no hit target at all, and kept the state a second place besides
+the item's class.
 
 The design's ARCHITECTURE.md "Tap to reveal" bullet states the mechanism P8 shipped and neither
 the defect nor its fix: the review's fix gets its sentence, which is this item's design delta.
@@ -683,60 +695,120 @@ It touches no outcome SPEC.md states. In ARCHITECTURE.md's "Responsive layout" s
 bullet "Tap to reveal" gains this closing sentence:
 
 ```
-  A control hidden until its item is tapped, before that tap, takes no pointer events: its
-  `(hover: none)` block gives it `pointer-events: none` and the `.touch-revealed` rule restores
-  `pointer-events: auto`, as `.channel-sidebar-row-actions` does. That stops the control being a
-  hit target, not the tap's effect: a tap on one of the controls carrying `.action-fire` — the
-  class on `.reply-btn`, `.delete-btn`, `.todo-hint` and `.convert-job-pill` while its item is not
-  `.touch-revealed` — reveals its item in the capture-phase listener and stops there, since the
-  `.message` still owns the `onclick` its `event.stopPropagation()` cannot run without.
+  A control hidden until its user reveals its item stays a hit target at all times, so a tap's
+  `click` reaches it and not the item around it. The delegated listener runs on `document` in
+  the capture phase. On a `click` at a button, a link or a select inside an item carrying no
+  `touch-revealed` class — `.message`, `.job-msg`, `.channel-sidebar-row`, `.header-left` — it
+  sets that class on the item and calls `stopPropagation()` and `preventDefault()`: the first
+  tap reveals the item and no later `click` handler fires, and a tap anywhere else reveals or
+  works as before. The class removal the listener already does for every other tap stays as it
+  is.
 ```
 
 Scope:
 
-- `static/style.css` and `static/jobs.css`: `pointer-events: none` in each `(hover: none)` block
-  that hides a control until the tap — `.msg-actions` (style.css:905–909), `.bubble-copy`
-  (:887), `.code-copy-btn` (:2693), `.bubble-role` (:2973–2978) and
-  `.job-msg-actions` (jobs.css:586–590) — and `pointer-events: auto` under the same
-  `.touch-revealed` selector each block already writes; `.convert-job-pill` (jobs.css:1062)
-  likewise. `.bubble-copy.copied` (style.css:889, `opacity: 1 !important` outside any
-  block) stays tappable while `.copied`, so
-  the pointer-events rule is scoped to the unrevealed state and must not outrank it. A control
-  whose own `:hover` rule keeps `pointer-events: auto` is left as it is.
-- `static/chat.js`: make the hidden state take the tap, not just the control: in the
-  capture-phase listener at `static/chat.js:342`, when `e.target.closest('.action-fire')` (the
-  class the unrevealed state carries: `.reply-btn`, `.delete-btn`, `.todo-hint` and
-  `.convert-job-pill`; nothing in `static/` carries that class name today) is non-null, reveal
-  the item and stop the event. `.reply-btn` fires `startReply(msg.id, event)` and `.delete-btn`
-  `deleteClick(msg.id, event)` from the button's own `onclick` (`static/chat.js:1296`), and their
-  `event.stopPropagation()` (`:3081`, `:3207`) runs only after the button's handler starts, so
-  the CSS alone cannot cover this.
-- `static/index.html`: `?v=` bumps for `style.css`, `jobs.css` and `chat.js`, by `<link href>`
-  or `<script src>` (today `style.css?v=267`, `jobs.css?v=226`, `chat.js?v=287`).
-- `static/chat.js`: an export of `replyingTo` beside `activeChannel`'s, as an accessor so the live
-  value is read: `Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } })`,
-  beside `static/chat.js:45`.
-- ARCHITECTURE.md: the sentence above.
-- `tests/browser/phone_layout.py`: a new function `a_hidden_control_takes_no_tap(run)` added to
-  `main`'s check list, run once per engine at `run.page(360)`: for each of
-  `message.locator('.reply-btn')` and `message.locator('.delete-btn')` in a message from
-  `send_message(page)`, before any tap, `expect_opacity(control, False, ...)`;
-  `control.click(force=True)` on a control whose opacity is 0 fails, since Playwright's
-  actionability wait reads the opacity too, so the tap is `page.mouse.click` at the control's
-  centre from `control.evaluate` of `getBoundingClientRect()`, which bypasses that wait; then
-  assert the action did not run
-  *and*, after `tap_elsewhere(page)`, that the control acts on the next tap — `.reply-btn` sets
-  `replyingTo.id` to the message's `data-id` (the `press` and read `tap_reveals_hover_controls`
-  makes at `:665–666`), `.delete-btn` enters delete mode on that message, which the page shows as
-  `#messages.delete-mode`; and `expect_opacity(control, True, ...)` on the message, the tap
-  having revealed it. `.reply-btn`'s assertion reads the export scope's `replyingTo` —
-  `page.evaluate('() => replyingTo &&
-  String(replyingTo.id)')`, the form `tap_reveals_hover_controls`
-  (`tests/browser/phone_layout.py:666`) already uses — via the export above, `replyingTo` itself
-  being module scope at `static/chat.js:27`. Then `tap_elsewhere(page)` and the next control.
+- `static/chat.js`: the capture-phase listener at `static/chat.js:344–353` is the one home of
+  the reveal. Today it sets `.touch-revealed` on `e.target.closest('.message, .job-msg,
+  .channel-sidebar-row, .header-left')` and clears it from every other element. It reads the
+  state first: when the tap lands on a control in the item's hidden set — `.msg-actions button`,
+  `.convert-job-pill`, `.bubble-copy` or `.code-copy-btn` in a `.message`; `.job-msg-actions
+  button` in a `.job-msg` — and the item does not carry `.touch-revealed`, it adds the class to
+  the item, then calls `e.stopPropagation()` and `e.preventDefault()`, and returns — the tap
+  reveals and does nothing else. Any other tap, including one on a control the item shows
+  without a reveal, proceeds as it does today.
 
-Failure to observe first: with the tests edit in place and the CSS unchanged, the check fails on
-the first control: the tap runs the action.
+  The set is the item's controls its hover rule hides, not every `button, a, select` it holds
+  (claude-2 msg 352). `.msg-text`'s links and the `.decision-choice` buttons beside them are
+  always visible — no rule hides them, and they are built at `static/chat.js:1301–1303` — so a
+  tap on one acts on the first tap, as it did before the reveal existed. The same holds for
+  `.job-msg-text`'s links (`static/jobs.js:1111`). `.suggestion-actions` is a job message's only
+  such set (`static/jobs.js:1117`); no code builds a convert-to-job pill inside a job message
+  today.
+
+  The stop is on the `click` only, and a `click` is what "reaches it and not the item around
+  it" claims: `pointerdown`, `pointerup` and focus have already run when the capture listener
+  sees the event, and what it keeps from firing is every later `click` handler. `stopPropagation`
+  at the document's capture phase ends propagation before the event descends, so no handler below
+  the document runs — the target's or an ancestor's — whether the page registered it with
+  `addEventListener` or in an `innerHTML` `onclick` attribute, which every handler these items
+  build is (`.msg-actions` buttons at `static/chat.js:1306`, `.job-msg-actions` at
+  `static/jobs.js:1099`). `.reply-btn`'s `startReply(msg.id, event)` and `.delete-btn`'s
+  `deleteClick(msg.id, event)` are the two this item's check asserts on.
+
+  The stop is scoped to the items whose hidden controls are only opacity-hidden, `.message` and
+  `.job-msg`. `.channel-sidebar-row` and `.header-left` are exempt, and an exempt item keeps
+  today's reveal: the tap sets `.touch-revealed` and passes on. Each is exempt because the
+  control a tap would reach is no hit target before the reveal, so the first tap already lands
+  on the item. `.channel-sidebar-row-actions` carries `pointer-events: none` until revealed
+  (`static/style.css:1722`; lifted on hover at `:1728` and under `(hover: none)` at `:1733`),
+  which is why `touch_targets` taps `.channel-sidebar-row-label`
+  (`tests/browser/phone_layout.py:638–639`); a stop there would refuse that tap.
+  `.header-left`'s only control hidden until a tap, `.discord-pill` (`static/index.html:25–30`),
+  carries `pointer-events: none` (`static/style.css:204`; lifted on hover at `:210` and under
+  `(hover: none)` at `:217`), and `static/mobile.css:29–31` hides it outright on the phone.
+- `static/chat.js`: `Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } })`
+  beside `static/chat.js:43`, `activeChannel`'s accessor; no script defines `window.replyingTo`
+  today, and `replyingTo` is module scope at `static/chat.js:27`. The new check below reads it
+  through `page.evaluate`, as `tap_reveals_hover_controls` already does
+  (`tests/browser/phone_layout.py:666`): the first tap asserts it stays null, the second that it
+  names the message. `hoverNoneQuery` (`static/chat.js:344`) stays a local `const` in `init()`,
+  as at HEAD: no check reads it.
+- `static/index.html`: a `?v=` bump for `chat.js`, by `<script src>` (today `chat.js?v=287`).
+  No stylesheet changes.
+- ARCHITECTURE.md: the sentence above. The implementer's uncommitted sentence there, with its
+  "takes no pointer events", `pointer-events: none` and `.action-fire` clauses, is replaced by
+  this one; the file has no other uncommitted change and the item does not revert it.
+- `tests/browser/phone_layout.py`: a new check `a_hidden_control_takes_no_tap(run)`, appended to
+  `PHONE_CHECKS` after `touch_targets` (whose member it follows at `:788`), run once per engine
+  at `run.page(360)`. Its tap before a reveal is `tap_at_centre(page, control)`
+  (`tests/browser/phone_layout.py:651`), which scrolls the control to the centre and sends a
+  real touch at it through `touchscreen.tap`, or a mouse click where the engine reports no
+  touch (`:661–665`).
+  A message seeded as an open decision card holds the opposite: its `.decision-choice` carries no
+  rule hiding it (`static/style.css:4067–4081`), so the first tap acts. `chat_send` with `choices`
+  posts one (`mcp_bridge.py:305–315`: `msg_type` `decision`, `metadata.choices`, `resolved`
+  false); no test-only endpoint is added. The tap is `tap_at_centre(page, choice)` on the card's
+  `.decision-choice`: it leaves `replyingTo` null, `resolveDecision(msg.id, choice)`
+  (`static/chat.js:1301–1303`) posts `/api/messages/<id>/resolve_decision`, and the server's
+  `message_update` broadcast rewrites the card to `.decision-resolved`, "You chose:
+  <strong>choice</strong>" (`static/chat.js:740–746`). The check polls for that element through
+  `expect` rather than sleeping, and asserts its text names the choice; on a listener that
+  `expect` rather than sleeping, and asserts its text names the choice; on a listener that
+  swallowed the tap the card keeps its buttons and the poll times out. Seeding the card is the
+  step left to build: no seed path the browser checks drive today opens one, and an in-page
+  `appendMessage` call would not serve, because a message the server does not hold cannot
+  resolve.
+  `expect_opacity(..., False)` — effective opacity 0, the item's, never `.reply-btn`'s —
+  follows: the first tap on its `.reply-btn` leaves
+  `page.evaluate('() => replyingTo && String(replyingTo.id)')` null, asserted as
+  `replyingTo is None`, and leaves the message's `.msg-actions` at `expect_opacity(...,
+  True)`, the item revealed. `tap_elsewhere` hides it again,
+  `press(message.locator('.reply-btn'))` sets `replyingTo.id` to the message's `data-id`,
+  and `tap_elsewhere` returns the control to effective opacity 0. The opacity read is the
+  item's, never `.reply-btn`'s: the control is no longer hidden by itself, and its
+  effective opacity is 0 whichever way the message is. `press` on `#reply-preview
+  .reply-cancel` (`static/chat.js:3134` calls `cancelReply()`) then leaves
+  `expect(preview, ...)` at 0. The open reply grows the footer and shortens the timeline,
+  so cancelling the reply is what a user does before the delete half; the scroll is not
+  re-applied before that tap. `settle_timeline(page)` follows it: it polls until `#timeline`
+  rests at its scroll bottom, `scrollHeight - clientHeight - scrollTop <= 1`, for up to 5 s,
+  because the reused WebKit browser lays out a new batch of messages in steps, and a tap before
+  that settles measures the delete button's centre against a footer that then grows and lands
+  on the footer row. Then `tap_elsewhere(page)` clears `.touch-revealed`. `.delete-btn` follows
+  the same cycle on its own message, its middle step `press` entering delete mode, which the
+  page shows as `.delete-mode` on `#messages` (`deleteClick` at `static/chat.js:3204–3206`,
+  `enterDeleteMode` adding the class at `:3208–3218`); the check asserts the first tap leaves
+  `#messages` without that class. Only the tap before a reveal differs from `press`: it is a raw
+  touch at the centre, sent regardless of what the hit test there returns.
+  Failure to observe first: with the test edit in place and the listener unchanged, the check fails
+  on its first assertion: the first tap on the unrevealed `.msg-actions` button sets
+  `replyingTo.id` to the message, as HEAD a2fa164 does.
+- `tests/run_browser_tests.py`: the harness gives each browser script the throwaway server's MCP
+  HTTP port — the third script argument, after the URL, of the port its `--mcp-http-port`
+  binds — because the `.decision-choice` half seeds its decision card with
+  `chat_send(..., choices=[...])`, and that call reaches a server only through MCP. The change
+  is one new optional argument in the harness's invocation; `tests/browser/voice_typing.py`
+  does not read it and is unaffected.
 
 Done-line: `just test-browser` passes, and `just test` passes.
 
@@ -1106,6 +1178,54 @@ W2 PBt2, W9 PBt8, W10 PBt9, W12 here.
   Benign today; a check that counts items will be order-dependent.
 - **A rule's or job card's hover-only actions**, should either control ever be built: the
   phone layout's tap-to-reveal pattern (PBt1) is the route, not a new mechanism.
+
+### PBt12 A mention toggle's hover state is lighter than its resting fill
+
+Lifetime: shipped. Rating: mechanical. Agent: none.
+
+Drafted from benn's hover complaint, with the ruling in claude-2 msg 382: the decision half of
+PBt1 takes its seeding path from that message, and the hover fix is this item.
+
+Today a resting `.mention-toggle` (`static/style.css:3266`) is filled `var(--bg-subtle)` with a
+`var(--border)` border and `var(--text-dim)` text, and `.mention-toggle:hover`
+(`static/style.css:3286`) changes only its border and text colour, to the agent colour: the
+background stays the resting one, so hovering barely shows. `.mention-toggle.in-channel`
+(`static/style.css:3280`) already carries the intended stronger state — a
+`color-mix(in srgb, var(--text) 14%, transparent)` background, a `var(--border-strong)` border
+and `var(--text)` text.
+
+Scope:
+
+- `static/style.css`: `.mention-toggle:hover` (`:3286`) takes the same three declarations as
+  `.mention-toggle.in-channel` (`:3280`), replacing its agent-colour border and text. The rest of
+  the rule is unchanged. `.mention-toggle.active` (`:3291`) is untouched, so an active toggle
+  under the pointer still shows its own agent-colour treatment; `.mention-toggle.dragging` and
+  the `.drop-left`/`.drop-right` box shadows (`:4647–4649`) are untouched.
+- `static/index.html`: a `?v=` bump for `style.css` (today `style.css?v=267` at line 7).
+- The check: one new function in `tests/browser/phone_layout.py`, appended to `PHONE_CHECKS`
+  after `tap_reveals_hover_controls`, run once per engine at `run.page(360)` — its home is the
+  implementer's to move, and the site named here is only where it starts. It hovers an inactive
+  toggle with a real pointer, by Playwright `hover()` or by the CDP forced pseudo-state for
+  `:hover`, then reads the computed styles of the hovered toggle and of a toggle carrying
+  `.mention-toggle.active` (the class `static/chat.js:3487` sets, applied by `page.evaluate`, not
+  a layout change).
+
+  Failure-first, on what is equal today: the hovered inactive toggle's computed `borderColor`
+  and `color` differ from the active toggle's. Today both are `var(--agent-color, var(--accent))`
+  — the `.mention-toggle:hover` rule and the `.mention-toggle.active` rule set the same pair —
+  so this fails; after hover takes the `.in-channel` treatment the hovered toggle reads
+  `var(--border-strong)` and `var(--text)` while the active one keeps the agent colour, so it
+  passes.
+
+  The computed `background-color` already differs today, between the resting fill, the active
+  20% tint and the `.in-channel` 14% tint; the check may read it, but it is not what the check
+  catches and its passing proves nothing about the fix.
+
+  Each compared pair must hold two distinct values before it is compared, so no assertion
+  passes on two identical readings. The values compared are `getComputedStyle`'s, never the CSS
+  text.
+
+Done-line: `just test`, `just test-browser` and `just devpro-check-plan` pass.
 
 ### PB Post-plan burndown drafting
 
