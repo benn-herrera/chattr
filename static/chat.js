@@ -303,11 +303,15 @@ function dismissUpdate(e, version) {
 
 // --- Init ---
 
-// Safari on iOS shrinks only the visual viewport for the on-screen keyboard, so the phone layout sizes the page from it.
+// Safari on iOS shrinks only the visual viewport for the on-screen keyboard, so the phone layout sizes
+// the page from it. Its height is divided by the pinch zoom's scale, so multiplying it back gives the
+// visible height in unscaled CSS px, which only the keyboard lowers.
 // A shrinking timeline keeps its scrollTop, so the newest message is pinned again.
 function syncVisibleHeight() {
     if (!window.phoneLayoutQuery.matches) return;
-    document.documentElement.style.setProperty('--visible-height', window.visualViewport.height + 'px');
+    const viewport = window.visualViewport;
+    document.documentElement.style.setProperty(
+        '--visible-height', viewport.height * viewport.scale + 'px');
     if (autoScroll) scrollToBottom(true);
 }
 

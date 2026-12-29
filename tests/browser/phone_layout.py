@@ -85,6 +85,19 @@ window.phoneLayoutTest = {
 };
 """
 
+# Replaces the visual viewport before any page script runs: a pinch zoom to scale 2 halves the
+# visual viewport's height in CSS px, so the height alone reads 370 where the unscaled one is 740.
+PINCH_ZOOM_INIT_SCRIPT = r"""
+window.visualViewport = {
+    height: 370,
+    scale: 2,
+    offsetTop: 0,
+    offsetLeft: 0,
+    addEventListener() {},
+    removeEventListener() {},
+};
+"""
+
 
 class SetupError(Exception):
     """A setup step or a named precondition did not hold."""
@@ -504,6 +517,30 @@ def breakpoint_has_one_value(run):
         classes = {s: page.locator(s).get_attribute('class') for s in ('#jobs-toggle', '#rules-toggle')}
         raise AssertionError(f'after crossing to 767: overlays not closed; rectangles {rects}; '
                              f'toggle classes {classes}') from None
+
+
+def visible_height_is_unscaled(run):
+    """The property follows a pinch zoom: the unscaled visible height, not the halved one."""
+    with setup('load page under a pinch zoom'):
+        context = run.browser.new_context(**dict(run.device))
+        run.contexts.append(context)
+        context.add_init_script(INIT_SCRIPT)
+        context.add_init_script(PINCH_ZOOM_INIT_SCRIPT)
+        page = context.new_page()
+        page.set_default_timeout(5000)
+        page.on('pageerror', lambda error: run.errors.append(str(error)))
+        page.goto(run.url)
+        page.locator('#loading-indicator.hidden').wait_for(state='attached')
+    injected, phone = page.evaluate("""() => [
+        window.visualViewport.height * window.visualViewport.scale,
+        window.phoneLayoutQuery.matches,
+    ]""")
+    assert injected == 740, f'the injected visual viewport reports {injected}, not 740'
+    assert phone, 'the phone layout does not apply at this viewport'
+    height = page.evaluate(
+        "getComputedStyle(document.documentElement).getPropertyValue('--visible-height')").strip()
+    assert height == '740px', (
+        f'--visible-height is {height!r} under a pinch zoom to scale 2, not 740px')
 
 
 def composer_above_the_keyboard(run):
@@ -982,7 +1019,8 @@ def a_hidden_control_takes_no_tap(run):
 
 
 PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value,
-                composer_above_the_keyboard, panels_are_one_at_a_time_overlays, channel_drawer,
+                composer_above_the_keyboard, visible_height_is_unscaled,
+                panels_are_one_at_a_time_overlays, channel_drawer,
                 touch_targets, a_hidden_control_takes_no_tap, tap_reveals_hover_controls]
 
 

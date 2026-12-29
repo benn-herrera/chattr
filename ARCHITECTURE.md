@@ -28,9 +28,12 @@ part.
   ignores that key and shrinks only the visual viewport. In the phone layout, therefore,
   `mobile.css` sizes `body` and `#app` from the custom property `--visible-height`, falling back to
   `100dvh`. A `window.visualViewport` `resize` listener in `chat.js` keeps the property equal to the
-  visual viewport's height. The main composer (`#input`) and the job conversation composer
-  (`#jobs-conv-input-text`) use a 16px font in the phone layout, because Safari on iOS zooms the
-  page when a focused field's text is smaller. The viewport meta tag allows user scaling.
+  visible viewport's height. In the phone layout the property is set from
+  `visualViewport.height × visualViewport.scale`, the visible height in unscaled CSS px: a pinch
+  zoom leaves it unchanged, and only the keyboard's resizing of the visual viewport lowers it. The
+  main composer (`#input`) and the job conversation composer (`#jobs-conv-input-text`) use a 16px
+  font in the phone layout, because Safari on iOS zooms the page when a focused field's text is
+  smaller. The viewport meta tag allows user scaling.
 - **Panels as overlays:** in the phone layout, `mobile.css` lays out `#jobs-panel`, `#rules-panel`,
   `#pins-panel`, `#settings-bar` and `#channel-sidebar` at full viewport width below the header,
   over the timeline. That layout overrides the widths set inline on those panels: the grips in
