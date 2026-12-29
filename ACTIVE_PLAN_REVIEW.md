@@ -1,7 +1,7 @@
 # Post-plan review: mobile presentation (P9)
 
 Scope: the plan from 725f545 to 7ff10af, committed as cebaccf (P4), 9bff0cb (P1), 4d372d0 (P1b),
-dbfec40 (P2), 66de78d (P3), 30f9678 (P5), the unrecorded P6 commit, 4128722 (P7), 3418461 (P8) and
+dbfec40 (P2), 66de78d (P3), 30f9678 (P5), 2f21f61 (P6), 4128722 (P7), 3418461 (P8) and
 7ff10af (P7b). 28 files, +2682/−25.
 
 Five reviewers were given SPEC.md, ARCHITECTURE.md, CONVENTIONS.md and ACTIVE_DESIGN.md, not the
@@ -16,10 +16,10 @@ plan, and wrote independent reviews into `.devpro-temp/p9-review-<seat>.md`:
 Their results: no Blockers except the architect's B1; 19 Warnings and 24 Notes between them. This
 document merges them by root cause and drops the ones the probes later closed.
 
-The most important finding is that the plan shipped three defects a user meets, and one claim it
-does not meet: a tap on an invisible control fires it, pinch zoom collapses the page, the header
-title draws under the header's buttons, and the rule and job-card controls are named in SPEC.md as
-reachable by touch with no touch path written.
+The most important findings are three defects the plan shipped that a user meets: a tap on an
+invisible control fires it, pinch zoom collapses the page, and the header title draws under the
+header's buttons. The other substantive finding is a fact the documents lost: the P7b grid that
+stops the pins panel and settings bar pushing the timeline down is not in ARCHITECTURE.md.
 
 ## The owner's manual check
 
@@ -34,7 +34,7 @@ The precondition named a real iPhone in Safari, because Playwright reaches no iO
 
 So the `--visible-height` path has coverage on Android Chrome only: its layout-resize branch. The
 iOS visual-viewport branch, the branch the mechanism exists for, has no evidence on any iOS device.
-B1 below is what that gap let through unverified.
+W2 below is what that gap let through unverified.
 
 ## Findings
 
@@ -205,9 +205,9 @@ B1 below is what that gap let through unverified.
   focuses nothing; P7's `_helpOpen` guard prevents a `localStorage.help_seen` write, not a keyboard.
 - **`#settings-bar` and `#pins-panel` heights** are capped in `style.css` and again in `mobile.css`.
   Two homes for one number.
-- **`--host ""`** wipes a set `AGENTCHATTR_HOST` (`config_loader.py:73–81`), which SPEC.md's "an
-  empty value replaces nothing" can be read either way on. Pre-existing and shared by every
-  override flag; the owner settles the reading.
+- **`--host ""`** wipes a set `AGENTCHATTR_HOST` (`config_loader.py:73–81`), against SPEC.md:62's
+  "an empty value replaces nothing". The same wipe affects every override flag; the owner's ruling
+  is in "Off this review", and only `--host` is in SPEC.md's reach.
 - **The wrappers' `--host`** is pinned only by the `apply_cli_overrides` tests: removing the parser
   line sends `--host X` to the agent CLI through `parse_known_args`. The design accepts this.
 
@@ -275,7 +275,11 @@ Two questions the reviewers raised that no counter-evidence settles:
 
 - **The rule and job-card controls:** W4, above, ended at the owner's ruling (claude-2 msg 321):
   no SPEC change, and the burndown deletes the dead selectors.
-- **`--host ""`:** W11, above, ends at the owner's reading of SPEC.md:63.
+- **`--host ""`:** settled by the owner (claude-2 msg 324). SPEC.md:62's plain reading is that an
+  empty option replaces nothing, so `--host ""` leaves the host from `AGENTCHATTR_HOST` or
+  `config.toml` in force. `config_loader.py:73–81` wipes it instead, which is a defect against
+  SPEC.md's own section, and it is a burndown item for `--host` only. The other override flags are
+  outside SPEC.md, so they get a ROADMAP.md note rather than a fix.
 
 ## The gap the plan cannot close
 
