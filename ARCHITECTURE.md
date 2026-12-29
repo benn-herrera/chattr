@@ -105,6 +105,15 @@ part.
   tap reveals the item and no later `click` handler fires, and a tap anywhere else reveals or
   works as before. The class removal the listener already does for every other tap stays as it
   is.
+  Under `(hover: none)`, a revealed `.message` reserves a strip at its bubble's bottom, and
+  `static/jobs.css` places `.convert-job-pill` in that strip, clear of `.bubble-header` and of
+  the bubble's content; an unrevealed message keeps the pill's base placement. When a reveal
+  makes the newest message taller while the timeline was following it (`autoScroll`), the
+  listener scrolls the timeline back to the bottom through `scrollToBottom`, on either path,
+  when the revealed item is a `.message` and `autoScroll` is true. Starting a reply re-anchors
+  the same way, in every layout: when `autoScroll` was true before `startReply` renders
+  `#reply-preview`, which shortens `#timeline`, `startReply` calls `scrollToBottom` after the
+  render.
 - **Help guide threshold:** the help guide's own switch between anchored and stacked cards is a
   separate fact: 56.25em, the width that anchored cards need. `static/core.js` creates
   `window.helpAnchoredQuery` with `window.matchMedia('(min-width: 56.25em)')`, next to

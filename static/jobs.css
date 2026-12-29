@@ -1053,7 +1053,12 @@ body.archive-no-select * {
 }
 
 .message:hover .convert-job-pill { opacity: 0.8; }
-@media (hover: none) { .message.touch-revealed .convert-job-pill { opacity: 0.8; } }
+/* On a phone the revealed pill would cover the sender row's time and #id: it moves to a strip
+   the revealed bubble reserves at its bottom. */
+@media (hover: none) {
+    .message.touch-revealed .chat-bubble { padding-bottom: 32px; }
+    .message.touch-revealed .convert-job-pill { opacity: 0.8; top: auto; bottom: 6px; }
+}
 .convert-job-pill:hover {
     opacity: 1 !important;
     color: var(--bubble-color, var(--text));

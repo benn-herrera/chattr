@@ -357,8 +357,14 @@ function init() {
             : item.matches('.job-msg') ? '.job-msg-actions button' : null);
         const control = hidden && !item.classList.contains('touch-revealed')
             && e.target.closest(hidden);
-        if (control) {
+        // A revealed .message grows by the strip its convert-job pill sits in. Instant: a tap
+        // landing inside #timeline's smooth scroll leaves it short of the bottom.
+        const reveal = () => {
             item.classList.add('touch-revealed');
+            if (autoScroll && item.matches('.message')) scrollToBottom(true);
+        };
+        if (control) {
+            reveal();
             e.stopPropagation();
             e.preventDefault();
             return;
@@ -366,7 +372,7 @@ function init() {
         document.querySelectorAll('.touch-revealed').forEach(el => {
             if (el !== item) el.classList.remove('touch-revealed');
         });
-        if (item) item.classList.add('touch-revealed');
+        if (item) reveal();
     }, true);
 
     // Dismiss channel edit controls when clicking outside channel bar
@@ -3102,7 +3108,10 @@ function startReply(msgId, event) {
     const sender = el.querySelector('.msg-sender')?.textContent?.trim() || '?';
     const text = el.dataset.rawText || el.querySelector('.msg-text')?.textContent || '';
     replyingTo = { id: msgId, sender, text };
+    // #reply-preview shortens #timeline; re-anchor before focus() opens a phone's keyboard.
+    const following = autoScroll;
     renderReplyPreview();
+    if (following) scrollToBottom();
 
     // Auto-activate mention chip for the replied-to sender, deactivate others
     const resolved = resolveAgent(sender.toLowerCase());

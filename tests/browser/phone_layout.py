@@ -846,12 +846,43 @@ def tap_reveals_hover_controls(run):
         press(message.locator('.reply-btn'))
         replying = page.evaluate('() => replyingTo && String(replyingTo.id)')
         assert replying == message.get_attribute('data-id'), f'{at}: replyingTo.id is {replying}'
+        try:
+            page.wait_for_function(
+                """el => el.getBoundingClientRect().bottom
+                    <= document.getElementById('timeline').getBoundingClientRect().bottom + 0.5""",
+                arg=message.element_handle(), timeout=2000)
+        except PlaywrightTimeoutError:
+            bottom = message.evaluate('e => e.getBoundingClientRect().bottom')
+            timeline = rect(page, '#timeline')['bottom']
+            raise AssertionError(f"{at}: newest message's bottom {bottom} is below #timeline's {timeline}"
+                                 ' after starting a reply') from None
         tap_elsewhere(page)
         expect_opacity(message.locator('.reply-btn'), False, f'{at}: .reply-btn after a tap elsewhere')
 
         reveal_cycle(page, message.locator('.code-copy-btn'), text, f'{at}: .code-copy-btn')
         tap_elsewhere(page)
         expect_opacity(message.locator('.code-copy-btn'), False, f'{at}: .code-copy-btn after a tap elsewhere')
+
+        pill = message.locator('.convert-job-pill')
+        reveal_cycle(page, pill, text, f'{at}: .convert-job-pill')
+        box = pill.evaluate('e => e.getBoundingClientRect().toJSON()')
+        for part in ('.msg-time', '.msg-num'):
+            other = message.locator(part).evaluate('e => e.getBoundingClientRect().toJSON()')
+            overlap = (box['left'] < other['right'] - 0.5 and box['right'] > other['left'] + 0.5
+                       and box['top'] < other['bottom'] - 0.5 and box['bottom'] > other['top'] + 0.5)
+            assert not overlap, f'{at}: .convert-job-pill {box} intersects {part} {other}'
+        try:
+            page.wait_for_function(
+                """el => el.getBoundingClientRect().bottom
+                    <= document.getElementById('timeline').getBoundingClientRect().bottom + 0.5""",
+                arg=message.element_handle(), timeout=2000)
+        except PlaywrightTimeoutError:
+            bottom = message.evaluate('e => e.getBoundingClientRect().bottom')
+            timeline = rect(page, '#timeline')['bottom']
+            raise AssertionError(
+                f"{at}: revealed newest message's bottom {bottom} is below #timeline's {timeline}") from None
+        tap_elsewhere(page)
+        expect_opacity(pill, False, f'{at}: .convert-job-pill after a tap elsewhere')
 
         create_job(page)
         job_message = send_job_message(page)
