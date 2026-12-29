@@ -379,15 +379,25 @@ Scope:
   `window.helpAnchoredQuery.matches`.
 - `static/style.css` line 4157, `/* --- Stacked modal mode (narrow viewports < 900px) --- */`,
   names viewports narrower than 56.25em.
+- `tests/browser/phone_layout.py` `composer_above_the_keyboard`: after each
+  `page.set_viewport_size(half)`, each pair of `assert_inside` reads (field and message) becomes
+  one poll for both inside at once, the 2-second poll the "Composer above the keyboard" check's
+  `**TEST:**` text states, a timeout raising `AssertionError` with the rectangles read after the
+  timeout, as `expect_opacity` does; and the font-size and viewport-meta assertions move to the top
+  of the function, immediately after `page = run.page()`. No other check changes.
 
-Failure to observe first: P5's run shows "Portrait chat fits and works" and "Composer above the
-keyboard" failing; observe them still failing once `mobile.css` and the link exist but before the
-header rules and the 16px fonts are written.
+Failure to observe first: P5's run shows "Portrait chat fits and works" failing; observe it still
+failing, and "Composer above the keyboard" failing on a font size, once the `tests/browser/phone_layout.py`
+edit is in place and `mobile.css` and the link exist, but before the header rules and the 16px
+fonts are written.
 
-Done-line: `just test-browser`, where "Portrait chat fits and works", "Composer above the
-keyboard" and "Desktop unchanged" pass and `voice_typing.py` passes. Breakage left: "Breakpoint has
-one value", "Panels are one-at-a-time overlays" and "Channel drawer", resolved by P7; "Touch
-targets" and "Tap reveals hover controls", resolved by P8.
+Done-line: `just test-browser`, where "Portrait chat fits and works" and "Desktop unchanged" pass,
+"Composer above the keyboard" fails, if at all, on a halved-viewport poll (a field or message not
+inside the viewport), not on the font-size or viewport-meta assertion,
+and `voice_typing.py` passes. Breakage left: "Breakpoint has one value", "Composer above the
+keyboard" (the hidden `#jobs-panel`/`#rules-panel` min-widths keep `#timeline` wider than the
+viewport until P7's panel rules), "Panels are one-at-a-time overlays" and "Channel drawer",
+resolved by P7; "Touch targets" and "Tap reveals hover controls", resolved by P8.
 
 ## P7 Panels as overlays, channel drawer, crossing the breakpoint
 
@@ -434,13 +444,13 @@ static/sessions.js:382:function showSessionLauncher() {
   `static/sessions.js` `showSessionLauncher`: the guarded call.
 - `static/channels.js` `switchChannel`: closes the drawer when the current channel changes.
 
-Failure to observe first: P6's run shows the three checks failing; observe "Panels are
+Failure to observe first: P6's run shows the four checks failing; observe "Panels are
 one-at-a-time overlays" still failing once the `mobile.css` panel rules exist but before
 `closeOtherPanels` is called from the openers.
 
 Done-line: `just test-browser`, where every `phone_layout.py` check but "Touch targets" and "Tap
-reveals hover controls" passes, and `voice_typing.py` passes. Breakage left: those two checks,
-resolved by P8.
+reveals hover controls" passes, "Composer above the keyboard" included, and `voice_typing.py`
+passes. Breakage left: those two checks, resolved by P8.
 
 ## P8 Touch targets and tap to reveal
 

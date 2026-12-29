@@ -302,6 +302,14 @@ function dismissUpdate(e, version) {
 
 // --- Init ---
 
+// Safari on iOS shrinks only the visual viewport for the on-screen keyboard, so the phone layout sizes the page from it.
+// A shrinking timeline keeps its scrollTop, so the newest message is pinned again.
+function syncVisibleHeight() {
+    if (!window.phoneLayoutQuery.matches) return;
+    document.documentElement.style.setProperty('--visible-height', window.visualViewport.height + 'px');
+    if (autoScroll) scrollToBottom(true);
+}
+
 function init() {
     // Configure marked for chat-style rendering
     marked.setOptions({
@@ -325,6 +333,9 @@ function init() {
     Sessions.init();
     Channels.init();
     checkForUpdate();
+
+    window.visualViewport.addEventListener('resize', syncVisibleHeight);
+    syncVisibleHeight();
 
     // Dismiss channel edit controls when clicking outside channel bar
     document.addEventListener('click', (e) => {
@@ -4803,7 +4814,7 @@ function _helpResizeHandler() {
         if (!_helpOpen) return;
 
         // If viewport crossed the threshold, teardown and rebuild in the other mode
-        var shouldBeAnchored = window.innerWidth >= 900;
+        var shouldBeAnchored = window.helpAnchoredQuery.matches;
         if ((_helpMode === 'anchored') !== shouldBeAnchored) {
             closeHelp();
             openHelp();
@@ -4842,7 +4853,7 @@ function openHelp() {
 
     var cardDefs = _helpCardDefs();
 
-    if (window.innerWidth >= 900) {
+    if (window.helpAnchoredQuery.matches) {
         _openHelpAnchored(cardDefs);
     } else {
         _openHelpStacked(cardDefs);

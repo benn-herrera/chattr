@@ -300,11 +300,17 @@ contains those points; `bounding_box()` would not see a hit area a pseudo-elemen
 - **Composer above the keyboard (new):** shows SPEC "Composer and on-screen keyboard". Setup: a
   message, and a job. With `#input` focused, halving the viewport's height keeps `#input` and the
   setup message, the newest, inside the viewport. In the job's conversation, after a unique text
-  is sent through `#jobs-conv-input-text`, the same holds for that field and that text. The
+  is sent through `#jobs-conv-input-text`, the same holds for that field and that text. Each of
+  these two conditions is polled for after the halving, up to 2 seconds, the bound `press` and
+  `expect_opacity` use, and never read once after a fixed sleep: the page re-scrolls to the
+  newest message a frame or more after the resize. A condition still false at the bound is a
+  product failure, reported with the rectangles read after the timeout; setup errors are told
+  apart as the harness rules state. The
   computed font size of both fields is at least 16px. The viewport meta tag's `content` holds
   neither `user-scalable=no`, `user-scalable=0` nor `maximum-scale=1`. Oracle: viewport geometry,
   Safari's 16px focus-zoom threshold and the meta tag's text. Fails on: a height fixed at page
-  load, a composer font under 16px, or a viewport meta tag that disables pinch zoom. It cannot fail
+  load, a timeline that does not return to the newest message within the bound, a composer font
+  under 16px, or a viewport meta tag that disables pinch zoom. It cannot fail
   on a missing or broken `visualViewport` listener, because the `100dvh` fallback shrinks with the
   viewport too, and shrinking the viewport reproduces Chrome for Android's resizing, not Safari on
   iOS's visual-viewport shrink. Neither engine raises an on-screen keyboard. The one coverage of

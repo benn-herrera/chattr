@@ -43,3 +43,6 @@ const Hub = (() => {
 // Make Hub available globally during the transition period.
 // Once all modules use ES imports, this can be removed.
 window.Hub = Hub;
+
+window.phoneLayoutQuery = window.matchMedia(document.getElementById('mobile-css').media);
+window.helpAnchoredQuery = window.matchMedia('(min-width: 56.25em)');

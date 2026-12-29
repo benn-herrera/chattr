@@ -197,6 +197,22 @@ def assert_inside(page, locator, what):
     assert inside_viewport(page, locator), f'{what} is not inside the viewport {page.viewport_size}'
 
 
+def expect_both_inside(page, field, message, what):
+    """Waits briefly for both locators to be inside the viewport at once."""
+    size = page.viewport_size
+    try:
+        page.wait_for_function(
+            """([els, w, h]) => els.every(e => {
+                const r = e.getBoundingClientRect();
+                return r.left >= -0.5 && r.top >= -0.5 && r.right <= w + 0.5 && r.bottom <= h + 0.5;
+            })""",
+            arg=[[field.element_handle(), message.element_handle()], size['width'], size['height']],
+            timeout=2000)
+    except PlaywrightTimeoutError:
+        rects = [locator.evaluate('e => e.getBoundingClientRect().toJSON()') for locator in (field, message)]
+        raise AssertionError(f'{what}: not both inside the viewport {size}; rectangles {rects}') from None
+
+
 def assert_spans(page, selector, what=None):
     assert spans_viewport(page, selector), f'{what or selector} does not span the viewport width {width(page)}'
 
@@ -342,23 +358,6 @@ def breakpoint_has_one_value(run):
 
 def composer_above_the_keyboard(run):
     page = run.page()
-    full = dict(page.viewport_size)
-    half = {'width': full['width'], 'height': full['height'] // 2}
-    message = send_message(page)
-    press(page.locator('#input'))
-    page.set_viewport_size(half)
-    assert_inside(page, page.locator('#input'), 'with the viewport halved: #input')
-    assert_inside(page, message, 'with the viewport halved: the newest message')
-
-    page.set_viewport_size(full)
-    create_job(page)
-    field = page.locator('#jobs-conv-input-text')
-    press(field)
-    page.set_viewport_size(half)
-    job_message = send_job_message(page)
-    assert_inside(page, field, 'with the viewport halved: #jobs-conv-input-text')
-    assert_inside(page, job_message, 'with the viewport halved: the sent job message')
-
     for selector in ('#input', '#jobs-conv-input-text'):
         size = page.locator(selector).evaluate('e => parseFloat(getComputedStyle(e).fontSize)')
         assert size >= 16, f'{selector} font size is {size}px, under 16px'
@@ -368,6 +367,23 @@ def composer_above_the_keyboard(run):
         assert banned not in normalized.split(',') and not (
             banned == 'maximum-scale=1' and 'maximum-scale=1.0' in normalized.split(',')), \
             f'viewport meta disables pinch zoom: {content!r}'
+
+    full = dict(page.viewport_size)
+    half = {'width': full['width'], 'height': full['height'] // 2}
+    message = send_message(page)
+    press(page.locator('#input'))
+    page.set_viewport_size(half)
+    expect_both_inside(page, page.locator('#input'), message,
+                       'with the viewport halved: #input and the newest message')
+
+    page.set_viewport_size(full)
+    create_job(page)
+    field = page.locator('#jobs-conv-input-text')
+    press(field)
+    page.set_viewport_size(half)
+    job_message = send_job_message(page)
+    expect_both_inside(page, field, job_message,
+                       'with the viewport halved: #jobs-conv-input-text and the sent job message')
 
 
 def close_launcher(page):

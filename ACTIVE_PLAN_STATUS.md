@@ -9,8 +9,8 @@
 | P3 | landed | expert | persistent | p0uby115gr | |
 | P4 | landed | mechanical | persistent | 3wlkoxcjk0 | |
 | P5 | landed | expert | persistent | 69j0mlvo6w 2w8t5f62h3 60cafz2xlg x8v1u48wgf | |
-| P6 | dispatchable | expert | shipped | | |
-| P7 | dispatchable | expert | shipped | | |
+| P6 | landed | expert | shipped | 0arqx56z6w wku5wg4rk9 | |
+| P7 | in progress | expert | shipped | | |
 | P8 | dispatchable | expert | shipped | | |
 | P9 | dispatchable | expert | persistent | | |
 | PB | dispatchable | expert | persistent | | |

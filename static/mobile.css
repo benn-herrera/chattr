@@ -1,0 +1,70 @@
+/* Phone layout: index.html links this sheet with the breakpoint as its media attribute. */
+
+/* --visible-height trails a resize by a frame; 100dvh caps it while the viewport shrinks. */
+body,
+#app {
+    height: min(var(--visible-height, 100dvh), 100dvh);
+}
+
+/* Safari on iOS zooms the page when a focused field's text is under 16px. */
+#input,
+#jobs-conv-input-text {
+    font-size: 16px;
+}
+
+/* --- Header: logo row, then the agent status row --- */
+
+header {
+    flex-wrap: wrap;
+    gap: 8px 4px;
+    padding: 10px 8px;
+}
+
+.header-left {
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+}
+
+.discord-pill {
+    display: none;
+}
+
+#room-subtitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Lets #agent-status leave .header-right for a row of its own while the toggles stay on the first row. */
+.header-right {
+    display: contents;
+}
+
+#agent-status {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+    min-width: 0;
+}
+
+/* --- Composer --- */
+
+footer {
+    padding: 8px;
+}
+
+#sender-label,
+.input-hint {
+    display: none;
+}
+
+#session-bar {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+}
+
+.schedules-bar-summary {
+    flex-wrap: wrap;
+}
