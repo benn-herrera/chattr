@@ -1071,6 +1071,13 @@ Placements already measured and rejected, which this item does not retry:
 - **Right padding on `.bubble-header`.** A bubble already at its maximum width does not widen,
   so the pill does not move.
 
+A second cause, measured in WebKit portrait: starting a reply leaves the timeline short of the newest message. `startReply` (`static/chat.js:3098`) calls `renderReplyPreview`, which inserts `#reply-preview` and shrinks `#timeline` by 62px; no
+scroll follows, so the newest message's bottom ends 45.5px below `#timeline`'s (535.5 against
+490) while `autoScroll` stays true. The defect exists on today's code. The strip's 24px pushes the
+distance from the bottom past `setupScroll`'s 60px `autoScroll` threshold (:3042), `#scroll-anchor`
+appears over `#mention-toggles-row`, and the `.reply-btn` step's `tap_elsewhere` raises
+`SetupError` on it. With no reply open, the reveal's scroll takes the distance from 24 to 0.
+
 The outcome:
 
 - Under `@media (hover: none)` in `static/jobs.css`, a revealed message,
@@ -1085,10 +1092,18 @@ The outcome:
   listener adds the class on two paths, the first tap on a hidden control, which returns early,
   and a tap anywhere else on the item; it scrolls on either path, when the revealed item is a
   `.message` and `autoScroll` is true.
+- Starting a reply keeps the timeline at its bottom when it was following the newest message.
+  `startReply` reads `autoScroll` before `renderReplyPreview` runs and, when it was true, calls
+  the existing `scrollToBottom()` immediately after the `renderReplyPreview()` call (:3105), not
+  after `focus()`: the keyboard that `focus()` opens on a real phone is re-anchored by the
+  existing `visualViewport` resize path (`syncVisibleHeight`, :310), which scrolls when
+  `autoScroll` is true. A scroll before the render, or a test of `autoScroll` read after it,
+  leaves the timeline short. `startReply` runs in every layout, so the desktop timeline
+  re-anchors too.
 
 The design's ARCHITECTURE.md "Tap to reveal" bullet lists the controls each `(hover: none)`
 block reveals and says nothing of a revealed item's layout or of the timeline's scroll: the
-strip and the scroll get their sentences. They touch no outcome SPEC.md states. In
+strip and the two scrolls get their sentences. They touch no outcome SPEC.md states. In
 ARCHITECTURE.md's "Responsive layout" section, the bullet "Tap to reveal" gains these closing
 sentences, after "The class removal the listener already does for every other tap stays as it
 is.":
@@ -1099,19 +1114,29 @@ is.":
   the bubble's content; an unrevealed message keeps the pill's base placement. When a reveal
   makes the newest message taller while the timeline was following it (`autoScroll`), the
   listener scrolls the timeline back to the bottom through `scrollToBottom`, on either path,
-  when the revealed item is a `.message` and `autoScroll` is true.
+  when the revealed item is a `.message` and `autoScroll` is true. Starting a reply re-anchors
+  the same way, in every layout: when `autoScroll` was true before `startReply` renders
+  `#reply-preview`, which shortens `#timeline`, `startReply` calls `scrollToBottom` after the
+  render.
 ```
 
 Scope:
 
 - `static/jobs.css`: the strip and the pill's placement in it, beside the existing
   `@media (hover: none)` reveal rule for the pill.
-- `static/chat.js`: the capture listener only.
+- `static/chat.js`: the capture listener and `startReply`, nothing else.
 - `static/index.html`: `?v=` bumps for `jobs.css` and `chat.js` (today `jobs.css?v=228` at line
   9, `chat.js?v=290` at line 404).
 - ARCHITECTURE.md: the sentences above, verbatim.
-- `tests/browser/phone_layout.py` `tap_reveals_hover_controls`, two assertions, in both engines
-  and both orientations the function already runs:
+- `tests/browser/phone_layout.py` `tap_reveals_hover_controls`, three assertions, in both
+  engines and both orientations the function already runs:
+  - Add, after the `.reply-btn` step's `assert replying == ...` and before its `tap_elsewhere`:
+    with the reply that step's `press` started, the newest message's bottom edge lies within
+    `#timeline`'s rectangle. The scroll may land after the `press` returns, so wait on the
+    condition, as `settle_timeline` waits on the timeline's bottom, rather than reading it once;
+    a timeout raises `AssertionError` `<at>: newest message's bottom <b> is below #timeline's <t>
+    after starting a reply`, with the rectangles read after the wait. It is separate from the
+    `.reply-btn` step because that step trips only past the 60px threshold.
   - Apply this edit; it adds, on the `send_message(page, code_block=True)` message, a
     `reveal_cycle` of the `.convert-job-pill`, then asserts its rectangle intersects neither
     `.msg-time`'s nor `.msg-num`'s, then taps elsewhere and expects it hidden again. It goes after
@@ -1139,12 +1164,20 @@ Scope:
     bottom, rather than reading it once; a timeout raises `AssertionError` `<at>: revealed newest
     message's bottom <b> is below #timeline's <t>`, with the rectangles read after the wait.
 
-Failure to observe first, each recorded in the report:
+Failure to observe first, in this order, each recorded in the report:
 
-- The intersection assertion, with today's CSS: it fails with the pill intersecting `.msg-num`
-  in Chromium and `.msg-time` in WebKit.
-- The scroll assertion, with the strip in place and no scroll call in `chat.js`: it fails with
-  `<at>: revealed newest message's bottom <b> is below #timeline's <t>`.
+1. The intersection assertion, with today's CSS: it fails with the pill intersecting `.msg-num`
+   in Chromium and `.msg-time` in WebKit. This is already observed; record it.
+2. The reply assertion, added on today's code: it fails with `<at>: newest message's bottom <b>
+   is below #timeline's <t> after starting a reply` — it fails at least in WebKit portrait; the
+   report names each engine and orientation where it fails and where it passes. It runs before the pill's step in the
+   function, so it now fails first.
+3. Make the `startReply` edit. The reply assertion passes, and the intersection assertion fails
+   again, as in 1.
+4. Add the strip, with no scroll in the capture listener: the scroll assertion fails with
+   `<at>: revealed newest message's bottom <b> is below #timeline's <t>`. The reply step no
+   longer trips `#scroll-anchor`, so this message is the one seen.
+5. Add the listener's scroll: every assertion passes.
 
 Done-line: `just test-browser` passes, `just test` passes.
 
