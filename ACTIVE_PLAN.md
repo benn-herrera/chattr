@@ -39,7 +39,7 @@ tests and the checkpoint gate that binds them.
   or `<script src>`, bumps that reference's `?v=`, as the commits that changed `static/chat.js` do
   (`for c in $(command git log -4 --format=%h -- static/chat.js); do command git show --stat
   --format= $c | command grep -c static/index.html; done` prints 0, 1, 1, 1).
-- **Order:** P1, P2, P3 run in sequence. P4 shares no file with any other package and may run
+- **Order:** P1, P1b, P2, P3 run in sequence. P4 shares no file with any other package and may run
   beside P1–P3. P5 follows P3. P6 follows P4 and P5; P7 and P8 follow P6 in that order, one at a
   time: they share `static/mobile.css`, `static/chat.js` and `static/index.html`. P9 follows P8 and
   the owner's manual iPhone check.
@@ -92,6 +92,78 @@ documented setup, not an ad-hoc substitute for a target.
 Done-line: `just test` passes. A test failing in that first run, on code this package does not
 touch, is reported with its failure quoted, never edited; the report also states the run's
 measured seconds.
+
+## P1b Scope the Windows-platform patch in the network-share test
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro-python-coder.
+
+Scope: `tests/test_advisory_followups.py`, method
+`NetworkPathTests.test_windows_shares_are_refused_before_anything_touches_them` only. `app.py` is
+not edited.
+
+Facts:
+
+- The test patches the whole process's platform around each request:
+  `command grep -n 'patch("sys.platform", "win32")' tests/test_advisory_followups.py` prints
+  `26:        with patch("sys.platform", "win32"), patch.object(app, "Path") as touched:`.
+  `TestClient` starts its event loop inside `client.post`, under that patch, and asyncio picks its
+  loop policy from `sys.platform` on first use (`asyncio/events.py`, `_init_event_loop_policy`:
+  `if sys.platform == 'win32': from .windows_events import _DefaultEventLoopPolicy`). Today
+  `just test` fails the test's 5 subtests, one per path, each with `ModuleNotFoundError` for
+  `_overlapped`, raised from `asyncio/windows_events.py`.
+- `app.open_path` reads the platform through a function-local `import sys`, not a module global:
+  `command sed -n 2483,2494p app.py` shows `    import sys` at line 2483, the refusal
+  `    if sys.platform == "win32" and _is_network_path(path):` at line 2489 and
+  `        if sys.platform == "win32":` at line 2494. `patch.object(app, "sys", ...)` therefore
+  does not reach the handler; the patch stays on `sys.platform` and is narrowed in time instead.
+- `sys.platform` is the only `sys` attribute `open_path` reads:
+  `command sed -n 2474,2524p app.py | command grep -o 'sys\.[a-z_]*' | sort -u` prints
+  `sys.platform` (its third use is `elif sys.platform == "darwin"` at line 2502).
+- `open_path` holds no `await`: `command sed -n 2474,2524p app.py | command grep -c await` prints
+  `0`. Its body runs start to finish without yielding to the event loop, so a patch entered and
+  left inside a wrapper coroutine covers the handler and nothing else the loop runs.
+
+**CODE:** inside the test method, before the `with` statement, define an async wrapper that
+applies the platform patch only while `app.open_path` runs, and route `/open` to it on a fresh
+app; drop `patch("sys.platform", "win32")` from the `with` statement and keep
+`patch.object(app, "Path") as touched`. The method becomes:
+
+```python
+    def test_windows_shares_are_refused_before_anything_touches_them(self):
+        async def open_path_as_windows(body: dict):
+            with patch("sys.platform", "win32"):
+                return await app.open_path(body)
+
+        api = FastAPI()
+        api.add_api_route("/open", open_path_as_windows, methods=["POST"])
+        client = TestClient(api)
+        with patch.object(app, "Path") as touched:
+            for path in (r"\\evil\share", "//evil/share", r"\/evil\share", r"\\?\UNC\evil\share", r"\\.\pipe\x"):
+                with self.subTest(path=path):
+                    self.assertEqual(client.post("/open", json={"path": path}).status_code, 400)
+            touched.assert_not_called()
+```
+
+`setUp` and `test_local_paths_and_wsl_folders_are_not_network_paths` are unchanged.
+
+**TEST:** changes the existing test
+`NetworkPathTests.test_windows_shares_are_refused_before_anything_touches_them`; no new test. It
+still shows that on Windows `POST /api/open-path` refuses a network-share path with 400 before
+any `Path` is built. Tier: integration, the real handler behind a real FastAPI route through
+`TestClient`. Oracle: the refusal the handler's comment states ("Even checking that a share exists
+makes Windows sign in to that computer, so refuse first"). Setup: real FastAPI, `TestClient` and
+`app.open_path`; faked are `sys.platform`, for the handler's run alone, and `app.Path`, a `Mock`
+whose calls are checked. Its own route, not `setUp`'s client, because the platform patch must sit
+between the route and the handler; the added cost is one `FastAPI` instance per run. Its
+assertions are unchanged: status 400 for each of the five paths, and `touched.assert_not_called()`.
+Wrong implementation it fails on: `open_path` without the `win32` refusal, or with it after
+`Path(path)`, returns 500 instead of 400 and calls the patched `Path`, failing the status
+assertion and `assert_not_called`. No existing test becomes
+obsolete.
+
+Done-line: `just test` passes with 0 failures. The failure the 5 subtests give before the edit is
+the `ModuleNotFoundError` for `_overlapped` stated above; observe it in the first `just test` run
+before editing.
 
 ## P2 `--host` override
 

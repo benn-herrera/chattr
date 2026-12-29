@@ -23,10 +23,17 @@ class NetworkPathTests(unittest.TestCase):
         self.client = TestClient(api)
 
     def test_windows_shares_are_refused_before_anything_touches_them(self):
-        with patch("sys.platform", "win32"), patch.object(app, "Path") as touched:
+        async def open_path_as_windows(body: dict):
+            with patch("sys.platform", "win32"):
+                return await app.open_path(body)
+
+        api = FastAPI()
+        api.add_api_route("/open", open_path_as_windows, methods=["POST"])
+        client = TestClient(api)
+        with patch.object(app, "Path") as touched:
             for path in (r"\\evil\share", "//evil/share", r"\/evil\share", r"\\?\UNC\evil\share", r"\\.\pipe\x"):
                 with self.subTest(path=path):
-                    self.assertEqual(self.client.post("/open", json={"path": path}).status_code, 400)
+                    self.assertEqual(client.post("/open", json={"path": path}).status_code, 400)
             touched.assert_not_called()
 
     def test_local_paths_and_wsl_folders_are_not_network_paths(self):
