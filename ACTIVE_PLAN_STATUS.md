@@ -5,5 +5,5 @@
 | Package | State | Rating | Lifetime | Dispatch | Notes |
 | --- | --- | --- | --- | --- | --- |
 | P1 | landed | expert | shipped | a80879101e7971261 |  |
-| P2 | dispatchable | expert | persistent |  |  |
-| PB | drafted | expert | persistent |  | drafted from ACTIVE_PLAN_REVIEW.md |
+| P2 | landed | expert | persistent | ac765af2eb5439195 a724fb252efc89835 a69a81a9218d5a0b8 afdc6269af0faabcb |  |
+| PB | in progress | expert | persistent |  |  |

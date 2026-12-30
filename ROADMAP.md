@@ -77,3 +77,14 @@ archives a channel today.
 
 `tests/browser/phone_layout.py` runs Chromium and WebKit against one server, so WebKit starts with
 the channels Chromium created. A check that counts items depends on the order the engines ran in.
+
+## Timeline
+
+### The timeline stops following new messages after a smooth scroll is interrupted
+
+`main#timeline` scrolls with `scroll-behavior: smooth` (`static/style.css`), and the scroll listener
+in `setupScroll` (`static/chat.js`) sets `autoScroll` from `distFromBottom < 60` on every scroll
+event, the smooth scroll's intermediate frames included. A message that arrives while the timeline
+is still scrolling to a tall one, or a composer filled with several lines, leaves `autoScroll` false
+short of the bottom; later messages then raise the unread badge instead of coming into view. A burst
+of agent messages reaches it in normal use.
