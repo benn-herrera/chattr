@@ -719,39 +719,6 @@ def main():
     proxy = None
     proxy_url = None
 
-    # Resolve MCP injection mode to determine if a proxy is needed.
-    # Direct-connect modes (settings_file, env, flag) don't need a proxy.
-    # proxy_flag and proxy_env need a proxy. No mcp_inject = proxy fallback.
-    inject_cfg = _resolve_mcp_inject(agent, agent_cfg)
-    inject_mode = inject_cfg.get("mcp_inject", "")
-    if inject_mode and inject_mode not in _VALID_INJECT_MODES:
-        print(f"  Error: unknown mcp_inject mode '{inject_mode}' for agent '{agent}'.")
-        print(f"  Valid modes: {', '.join(sorted(_VALID_INJECT_MODES))}")
-        sys.exit(1)
-    needs_proxy = inject_mode in _PROXY_INJECT_MODES or not inject_mode
-
-    if needs_proxy:
-        from mcp_proxy import McpIdentityProxy
-
-        transport = inject_cfg.get("mcp_transport", "http")
-        if transport == "sse":
-            upstream_base = f"http://127.0.0.1:{mcp_cfg.get('sse_port', 8201)}"
-            proxy_path = "/sse"
-        else:
-            upstream_base = f"http://127.0.0.1:{mcp_cfg.get('http_port', 8200)}"
-            proxy_path = "/mcp"
-
-        proxy = McpIdentityProxy(
-            upstream_base=upstream_base,
-            upstream_path=proxy_path,
-            agent_name=assigned_name,
-            instance_token=assigned_token,
-        )
-        if proxy.start() is False:
-            print("  Failed to start MCP proxy.")
-            sys.exit(1)
-        proxy_url = f"{proxy.url}{proxy_path}"
-
     _identity_lock = threading.Lock()
     _identity = {
         "name": assigned_name,
@@ -767,248 +734,281 @@ def main():
         with _identity_lock:
             return _identity["token"]
 
-    # Rewrite MCP config when token/name changes (e.g. after 409 re-register).
-    # Most CLIs won't re-read mid-session, but the file is correct for next restart.
-    def _rewrite_mcp_config(instance_name: str, new_token: str):
-        if not inject_mode or needs_proxy:
-            return  # proxy-based agents don't have config files to rewrite
-        try:
-            _apply_mcp_inject(
-                inject_cfg, instance_name, data_dir, proxy_url,
-                token=new_token, mcp_cfg=mcp_cfg,
-                project_dir=(ROOT / cwd).resolve(),
+    try:
+        # Resolve MCP injection mode to determine if a proxy is needed.
+        # Direct-connect modes (settings_file, env, flag) don't need a proxy.
+        # proxy_flag and proxy_env need a proxy. No mcp_inject = proxy fallback.
+        inject_cfg = _resolve_mcp_inject(agent, agent_cfg)
+        inject_mode = inject_cfg.get("mcp_inject", "")
+        if inject_mode and inject_mode not in _VALID_INJECT_MODES:
+            print(f"  Error: unknown mcp_inject mode '{inject_mode}' for agent '{agent}'.")
+            print(f"  Valid modes: {', '.join(sorted(_VALID_INJECT_MODES))}")
+            sys.exit(1)
+        needs_proxy = inject_mode in _PROXY_INJECT_MODES or not inject_mode
+
+        if needs_proxy:
+            from mcp_proxy import McpIdentityProxy
+
+            transport = inject_cfg.get("mcp_transport", "http")
+            if transport == "sse":
+                upstream_base = f"http://127.0.0.1:{mcp_cfg.get('sse_port', 8201)}"
+                proxy_path = "/sse"
+            else:
+                upstream_base = f"http://127.0.0.1:{mcp_cfg.get('http_port', 8200)}"
+                proxy_path = "/mcp"
+
+            proxy = McpIdentityProxy(
+                upstream_base=upstream_base,
+                upstream_path=proxy_path,
+                agent_name=assigned_name,
+                instance_token=assigned_token,
             )
-        except Exception:
-            pass
+            if proxy.start() is False:
+                print("  Failed to start MCP proxy.")
+                sys.exit(1)
+            proxy_url = f"{proxy.url}{proxy_path}"
 
-    def set_runtime_identity(new_name: str | None = None, new_token: str | None = None):
-        with _identity_lock:
-            old_name = _identity["name"]
-            old_token = _identity["token"]
-            changed = False
-            if new_name and new_name != old_name:
-                _identity["name"] = new_name
-                old_queue, _identity["queue"] = _identity["queue"], data_dir / f"{new_name}_queue.jsonl"
-                move_notes(old_queue, _identity["queue"])
-                changed = True
-            if new_token and new_token != old_token:
-                _identity["token"] = new_token
-                changed = True
-            current_name = _identity["name"]
-            current_token = _identity["token"]
-
-        if changed and proxy is not None:
-            proxy.agent_name = current_name
-            proxy.token = current_token
-        if changed:
-            if new_name and new_name != old_name:
-                print(f"  Identity updated: {old_name} -> {new_name}")
-            if new_token and new_token != old_token:
-                print(f"  Session refreshed for @{current_name}")
-            _rewrite_mcp_config(current_name, current_token)
-
-        return changed
-
-    queue_file = _identity["queue"]
-
-    strip_vars = {"CLAUDECODE"} | set(agent_cfg.get("strip_env", []))
-    env = {k: v for k, v in os.environ.items() if k not in strip_vars}
-
-    resolved = shutil.which(command)
-    if not resolved:
-        print(f"  Error: '{command}' not found on PATH.")
-        print("  Install it first, then try again.")
-        sys.exit(1)
-    command = resolved
-
-    project_dir = (ROOT / cwd).resolve()
-
-    # Gemini: ensure the project directory is trusted so MCPs are allowed.
-    # Gemini blocks ALL MCPs for untrusted folders — even system-settings ones.
-    if agent == "gemini" or inject_cfg.get("mcp_inject") == "env":
-        _ensure_gemini_folder_trusted(project_dir)
-
-    launch_args, env, inject_env, mcp_settings_path = _build_provider_launch(
-        agent=agent,
-        agent_cfg=agent_cfg,
-        instance_name=assigned_name,
-        data_dir=data_dir,
-        proxy_url=proxy_url,
-        extra_args=extra,
-        env=env,
-        token=assigned_token,
-        mcp_cfg=mcp_cfg,
-        project_dir=project_dir,
-    )
-
-    print(f"  === {assigned_name.capitalize()} Chat Wrapper ===")
-    if not needs_proxy:
-        print(f"  MCP: direct connect ({inject_mode}) with bearer auth")
-        if mcp_settings_path:
-            print(f"  Config: {mcp_settings_path}")
-    elif proxy_url:
-        print(f"  Local MCP proxy: {proxy_url}")
-    print(f"  @{assigned_name} mentions auto-inject MCP reads")
-    print(f"  Starting {command} in {cwd}...\n")
-
-    reregister = _reregistration(server_port, agent, args.name)
-
-    def _heartbeat():
-        while True:
-            current_name, _ = get_identity()
-            current_token = get_token()
-            url = f"http://127.0.0.1:{server_port}/api/heartbeat/{current_name}"
+        # Rewrite MCP config when token/name changes (e.g. after 409 re-register).
+        # Most CLIs won't re-read mid-session, but the file is correct for next restart.
+        def _rewrite_mcp_config(instance_name: str, new_token: str):
+            if not inject_mode or needs_proxy:
+                return  # proxy-based agents don't have config files to rewrite
             try:
-                req = urllib.request.Request(
-                    url,
-                    method="POST",
-                    data=b"",
-                    headers=_auth_headers(current_token),
+                _apply_mcp_inject(
+                    inject_cfg, instance_name, data_dir, proxy_url,
+                    token=new_token, mcp_cfg=mcp_cfg,
+                    project_dir=(ROOT / cwd).resolve(),
                 )
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    resp_data = json.loads(resp.read())
-                server_name = resp_data.get("name", current_name)
-                if server_name != current_name:
-                    set_runtime_identity(server_name)
-            except urllib.error.HTTPError as exc:
-                if exc.code == 409:
-                    try:
-                        replacement = reregister()
-                        if replacement:
-                            set_runtime_identity(replacement["name"], replacement["token"])
-                            _notify_recovery(data_dir, replacement["name"])
-                    except Exception:
-                        pass
-                time.sleep(5)
-                continue
-            except Exception:
-                time.sleep(5)
-                continue
-
-            time.sleep(5)
-
-    threading.Thread(target=_heartbeat, daemon=True).start()
-
-    _watcher_inject_fn = None
-    _watcher_thread = None
-    _trigger_flag = [False]  # shared: queue watcher sets True, activity checker reads
-    _refresh_interval = 10  # default; overridden per-trigger by server settings
-
-    def start_watcher(inject_fn):
-        nonlocal _watcher_inject_fn, _watcher_thread
-        _watcher_inject_fn = inject_fn
-        _watcher_thread = threading.Thread(
-            target=_queue_watcher,
-            args=(get_identity, inject_fn),
-            kwargs={"trigger_flag": _trigger_flag,
-                    "server_port": server_port, "agent_name": assigned_name,
-                    "get_token_fn": get_token, "refresh_interval": _refresh_interval,
-                    "start_delay": CLI_START_TIME},
-            daemon=True,
-        )
-        _watcher_thread.start()
-
-    def _watcher_monitor():
-        nonlocal _watcher_thread
-        while True:
-            time.sleep(5)
-            if _watcher_thread and not _watcher_thread.is_alive() and _watcher_inject_fn:
-                _watcher_thread = threading.Thread(
-                    target=_queue_watcher,
-                    args=(get_identity, _watcher_inject_fn),
-                    kwargs={"trigger_flag": _trigger_flag,
-                            "server_port": server_port, "agent_name": assigned_name,
-                            "get_token_fn": get_token, "refresh_interval": _refresh_interval},
-                    daemon=True,
-                )
-                _watcher_thread.start()
-                current_name, _ = get_identity()
-                _notify_recovery(data_dir, current_name)
-
-    threading.Thread(target=_watcher_monitor, daemon=True).start()
-
-    _activity_checker = None
-
-    def _set_activity_checker(checker):
-        nonlocal _activity_checker
-        _activity_checker = checker
-
-    def _activity_monitor():
-        last_active = None
-        last_report_time = 0
-        REPORT_INTERVAL = 3  # re-send state every 3s while active (keeps server lease fresh)
-        while True:
-            time.sleep(1)
-            if not _activity_checker:
-                continue
-            try:
-                active = _activity_checker()
-                now = time.time()
-                # Send on state change, periodically while active (refresh lease),
-                # or periodically while idle (keep presence alive)
-                IDLE_REPORT_INTERVAL = 8  # keep-alive while idle
-                should_send = (
-                    active != last_active
-                    or (active and now - last_report_time >= REPORT_INTERVAL)
-                    or (not active and now - last_report_time >= IDLE_REPORT_INTERVAL)
-                )
-                if should_send:
-                    current_name, _ = get_identity()
-                    current_token = get_token()
-                    url = f"http://127.0.0.1:{server_port}/api/heartbeat/{current_name}"
-                    body = json.dumps({"active": active}).encode()
-                    req = urllib.request.Request(
-                        url,
-                        method="POST",
-                        data=body,
-                        headers=_auth_headers(current_token, include_json=True),
-                    )
-                    resp = urllib.request.urlopen(req, timeout=5)
-                    resp_code = resp.getcode()
-                    last_active = active
-                    last_report_time = now
             except Exception:
                 pass
 
-    threading.Thread(target=_activity_monitor, daemon=True).start()
+        def set_runtime_identity(new_name: str | None = None, new_token: str | None = None):
+            with _identity_lock:
+                old_name = _identity["name"]
+                old_token = _identity["token"]
+                changed = False
+                if new_name and new_name != old_name:
+                    _identity["name"] = new_name
+                    old_queue, _identity["queue"] = _identity["queue"], data_dir / f"{new_name}_queue.jsonl"
+                    move_notes(old_queue, _identity["queue"])
+                    changed = True
+                if new_token and new_token != old_token:
+                    _identity["token"] = new_token
+                    changed = True
+                current_name = _identity["name"]
+                current_token = _identity["token"]
 
-    _agent_pid = [None]
+            if changed and proxy is not None:
+                proxy.agent_name = current_name
+                proxy.token = current_token
+            if changed:
+                if new_name and new_name != old_name:
+                    print(f"  Identity updated: {old_name} -> {new_name}")
+                if new_token and new_token != old_token:
+                    print(f"  Session refreshed for @{current_name}")
+                _rewrite_mcp_config(current_name, current_token)
 
-    if sys.platform == "win32":
-        from wrapper_windows import get_activity_checker, run_agent
+            return changed
 
-        _set_activity_checker(get_activity_checker(_agent_pid, agent_name=assigned_name, trigger_flag=_trigger_flag))
-    else:
-        from wrapper_unix import get_activity_checker, run_agent
+        queue_file = _identity["queue"]
 
-        unix_session_name = _build_tmux_session_name(
-            assigned_name, os.environ.get("AGENTCHATTR_REPO_SLUG", ""))
-        _set_activity_checker(get_activity_checker(
-            unix_session_name, trigger_flag=_trigger_flag,
-            provider=_provider_from_command(command),
-        ))
+        strip_vars = {"CLAUDECODE"} | set(agent_cfg.get("strip_env", []))
+        env = {k: v for k, v in os.environ.items() if k not in strip_vars}
 
-    run_kwargs = dict(
-        command=command,
-        extra_args=launch_args,
-        cwd=cwd,
-        env=env,
-        queue_file=queue_file,
-        agent=agent,
-        restart=args.restart,
-        start_watcher=start_watcher,
-        strip_env=list(strip_vars),
-        pid_holder=_agent_pid,
-        inject_env=inject_env,
-        inject_delay=agent_cfg.get("inject_delay", 0.3),
-    )
-    # Windows-only injection tuning (no-op on other platforms).
-    if sys.platform == "win32":
-        run_kwargs["enter_backend"] = agent_cfg.get("enter_backend", "console_input")
-    if sys.platform != "win32":
-        run_kwargs["session_name"] = unix_session_name
+        resolved = shutil.which(command)
+        if not resolved:
+            print(f"  Error: '{command}' not found on PATH.")
+            print("  Install it first, then try again.")
+            sys.exit(1)
+        command = resolved
 
-    try:
+        project_dir = (ROOT / cwd).resolve()
+
+        # Gemini: ensure the project directory is trusted so MCPs are allowed.
+        # Gemini blocks ALL MCPs for untrusted folders — even system-settings ones.
+        if agent == "gemini" or inject_cfg.get("mcp_inject") == "env":
+            _ensure_gemini_folder_trusted(project_dir)
+
+        launch_args, env, inject_env, mcp_settings_path = _build_provider_launch(
+            agent=agent,
+            agent_cfg=agent_cfg,
+            instance_name=assigned_name,
+            data_dir=data_dir,
+            proxy_url=proxy_url,
+            extra_args=extra,
+            env=env,
+            token=assigned_token,
+            mcp_cfg=mcp_cfg,
+            project_dir=project_dir,
+        )
+
+        print(f"  === {assigned_name.capitalize()} Chat Wrapper ===")
+        if not needs_proxy:
+            print(f"  MCP: direct connect ({inject_mode}) with bearer auth")
+            if mcp_settings_path:
+                print(f"  Config: {mcp_settings_path}")
+        elif proxy_url:
+            print(f"  Local MCP proxy: {proxy_url}")
+        print(f"  @{assigned_name} mentions auto-inject MCP reads")
+        print(f"  Starting {command} in {cwd}...\n")
+
+        reregister = _reregistration(server_port, agent, args.name)
+
+        def _heartbeat():
+            while True:
+                current_name, _ = get_identity()
+                current_token = get_token()
+                url = f"http://127.0.0.1:{server_port}/api/heartbeat/{current_name}"
+                try:
+                    req = urllib.request.Request(
+                        url,
+                        method="POST",
+                        data=b"",
+                        headers=_auth_headers(current_token),
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        resp_data = json.loads(resp.read())
+                    server_name = resp_data.get("name", current_name)
+                    if server_name != current_name:
+                        set_runtime_identity(server_name)
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 409:
+                        try:
+                            replacement = reregister()
+                            if replacement:
+                                set_runtime_identity(replacement["name"], replacement["token"])
+                                _notify_recovery(data_dir, replacement["name"])
+                        except Exception:
+                            pass
+                    time.sleep(5)
+                    continue
+                except Exception:
+                    time.sleep(5)
+                    continue
+
+                time.sleep(5)
+
+        threading.Thread(target=_heartbeat, daemon=True).start()
+
+        _watcher_inject_fn = None
+        _watcher_thread = None
+        _trigger_flag = [False]  # shared: queue watcher sets True, activity checker reads
+        _refresh_interval = 10  # default; overridden per-trigger by server settings
+
+        def start_watcher(inject_fn):
+            nonlocal _watcher_inject_fn, _watcher_thread
+            _watcher_inject_fn = inject_fn
+            _watcher_thread = threading.Thread(
+                target=_queue_watcher,
+                args=(get_identity, inject_fn),
+                kwargs={"trigger_flag": _trigger_flag,
+                        "server_port": server_port, "agent_name": assigned_name,
+                        "get_token_fn": get_token, "refresh_interval": _refresh_interval,
+                        "start_delay": CLI_START_TIME},
+                daemon=True,
+            )
+            _watcher_thread.start()
+
+        def _watcher_monitor():
+            nonlocal _watcher_thread
+            while True:
+                time.sleep(5)
+                if _watcher_thread and not _watcher_thread.is_alive() and _watcher_inject_fn:
+                    _watcher_thread = threading.Thread(
+                        target=_queue_watcher,
+                        args=(get_identity, _watcher_inject_fn),
+                        kwargs={"trigger_flag": _trigger_flag,
+                                "server_port": server_port, "agent_name": assigned_name,
+                                "get_token_fn": get_token, "refresh_interval": _refresh_interval},
+                        daemon=True,
+                    )
+                    _watcher_thread.start()
+                    current_name, _ = get_identity()
+                    _notify_recovery(data_dir, current_name)
+
+        threading.Thread(target=_watcher_monitor, daemon=True).start()
+
+        _activity_checker = None
+
+        def _set_activity_checker(checker):
+            nonlocal _activity_checker
+            _activity_checker = checker
+
+        def _activity_monitor():
+            last_active = None
+            last_report_time = 0
+            REPORT_INTERVAL = 3  # re-send state every 3s while active (keeps server lease fresh)
+            while True:
+                time.sleep(1)
+                if not _activity_checker:
+                    continue
+                try:
+                    active = _activity_checker()
+                    now = time.time()
+                    # Send on state change, periodically while active (refresh lease),
+                    # or periodically while idle (keep presence alive)
+                    IDLE_REPORT_INTERVAL = 8  # keep-alive while idle
+                    should_send = (
+                        active != last_active
+                        or (active and now - last_report_time >= REPORT_INTERVAL)
+                        or (not active and now - last_report_time >= IDLE_REPORT_INTERVAL)
+                    )
+                    if should_send:
+                        current_name, _ = get_identity()
+                        current_token = get_token()
+                        url = f"http://127.0.0.1:{server_port}/api/heartbeat/{current_name}"
+                        body = json.dumps({"active": active}).encode()
+                        req = urllib.request.Request(
+                            url,
+                            method="POST",
+                            data=body,
+                            headers=_auth_headers(current_token, include_json=True),
+                        )
+                        resp = urllib.request.urlopen(req, timeout=5)
+                        resp_code = resp.getcode()
+                        last_active = active
+                        last_report_time = now
+                except Exception:
+                    pass
+
+        threading.Thread(target=_activity_monitor, daemon=True).start()
+
+        _agent_pid = [None]
+
+        if sys.platform == "win32":
+            from wrapper_windows import get_activity_checker, run_agent
+
+            _set_activity_checker(get_activity_checker(_agent_pid, agent_name=assigned_name, trigger_flag=_trigger_flag))
+        else:
+            from wrapper_unix import get_activity_checker, run_agent
+
+            unix_session_name = _build_tmux_session_name(
+                assigned_name, os.environ.get("AGENTCHATTR_REPO_SLUG", ""))
+            _set_activity_checker(get_activity_checker(
+                unix_session_name, trigger_flag=_trigger_flag,
+                provider=_provider_from_command(command),
+            ))
+
+        run_kwargs = dict(
+            command=command,
+            extra_args=launch_args,
+            cwd=cwd,
+            env=env,
+            queue_file=queue_file,
+            agent=agent,
+            restart=args.restart,
+            start_watcher=start_watcher,
+            strip_env=list(strip_vars),
+            pid_holder=_agent_pid,
+            inject_env=inject_env,
+            inject_delay=agent_cfg.get("inject_delay", 0.3),
+        )
+        # Windows-only injection tuning (no-op on other platforms).
+        if sys.platform == "win32":
+            run_kwargs["enter_backend"] = agent_cfg.get("enter_backend", "console_input")
+        if sys.platform != "win32":
+            run_kwargs["session_name"] = unix_session_name
+
         run_agent(**run_kwargs)
     finally:
         try:

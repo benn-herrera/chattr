@@ -1,4 +1,6 @@
 """An agent is known by one name, and the page cannot show it under any other."""
+import contextlib
+import io
 import json
 import os
 import socket
@@ -18,6 +20,7 @@ from fastapi.testclient import TestClient
 import app
 import config_loader
 import mcp_bridge
+import wrapper
 from registry import RuntimeRegistry
 from store import MessageStore
 from test_identity_contract import auth_ctx
@@ -132,6 +135,7 @@ class WrapperChosenNameTests(unittest.TestCase):
         api = FastAPI()
         api.add_api_route("/api/register", app.register_agent, methods=["POST"])
         api.add_api_route("/api/heartbeat/{agent_name}", app.heartbeat, methods=["POST"])
+        api.add_api_route("/api/deregister/{name}", app.deregister_agent, methods=["POST"])
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         self.addCleanup(sock.close)
@@ -182,9 +186,13 @@ class WrapperChosenNameTests(unittest.TestCase):
 
     def test_the_wrapper_registers_under_its_chosen_name(self):
         self.require_cli()
-        run = self.run_script("wrapper.py", "claude", "--name", "claude-chattr")
-        self.assertEqual(app.registry.get_all_names(), ["claude-chattr"])
-        self.assertIn("claude-chattr", run.stdout + run.stderr)
+        for attempt in (1, 2):
+            with self.subTest(run=attempt):
+                run = self.run_script("wrapper.py", "claude", "--name", "claude-chattr")
+                self.assertIn("Registered as: claude-chattr", run.stdout + run.stderr)
+                self.assertEqual(app.registry.get_all_names(), [])
+                # claim answers an error string only when no live or reclaimable identity holds the name.
+                self.assertIsInstance(app.registry.claim("claude-chattr"), str)
 
     def test_a_refused_chosen_name_stops_the_wrapper_with_no_fallback(self):
         for script, base in (("wrapper.py", "claude"), ("wrapper_api.py", None)):
@@ -202,43 +210,25 @@ class WrapperChosenNameTests(unittest.TestCase):
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn(name, run.stdout + run.stderr)
 
-    def test_after_a_409_the_wrapper_takes_its_chosen_name_back_and_reports_a_refusal_once(self):
-        base = self.api_agent()
-        name = f"{base}-chattr"
-        argv, env = self.command("wrapper_api.py", base, "--name", name)
-        proc = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8")
-        self.addCleanup(proc.wait, 5)
-        self.addCleanup(proc.kill)
-        deadline = time.monotonic() + 45
-
-        def identity_when(condition, within=10):
-            until = time.monotonic() + within
-            while time.monotonic() < min(until, deadline):
-                inst = app.registry.get_instance(name)
-                if inst and condition(inst):
-                    return inst["identity_id"]
-                time.sleep(0.1)
-            self.fail(f"registry never held {name} as expected: {app.registry.get_all_names()}")
-
-        first = identity_when(lambda inst: True)
-        while True:
-            app.registry.deregister(name)
-            other = app.registry.register(base, name=name)
-            if isinstance(other, dict):
-                break
-            first = identity_when(lambda inst: True)
-        refusal = app.registry.register(base, name=name)
+    def test_a_refused_reregistration_is_retried_under_the_chosen_name_and_reported_once(self):
+        reregister = wrapper._reregistration(self.port, "claude", "claude-chattr")
+        app.registry.register("claude", name="claude-chattr")
+        refusal = app.registry.register("claude", name="claude-chattr")
         self.assertIsInstance(refusal, str)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertIsNone(reregister())
+            self.assertIsNone(reregister())
+            self.assertEqual(output.getvalue().count(refusal), 1, output.getvalue())
 
-        time.sleep(11)
-        app.registry.deregister(name)
-        identity_when(lambda inst: inst["identity_id"] not in (first, other["identity_id"]))
-        self.assertEqual([n for n, i in app.registry.get_all().items() if i["base"] == base], [name])
+            app.registry.deregister("claude-chattr")
+            registration = reregister()
+            self.assertEqual(app.registry.resolve_token(registration["token"])["name"], "claude-chattr")
 
-        proc.terminate()
-        output, _ = proc.communicate(timeout=5)
-        self.assertEqual(output.count(refusal), 1, output)
+            app.registry.deregister("claude-chattr")
+            app.registry.register("claude", name="claude-chattr")
+            self.assertIsNone(reregister())
+        self.assertEqual(output.getvalue().count(refusal), 2, output.getvalue())
 
 
 if __name__ == "__main__":

@@ -200,8 +200,10 @@ part.
   prints that the agent exited, sleeps 3 seconds and starts the CLI again. On Unix, a detach,
   where `attach-session` returns while the session still exists, waits for the session to end and
   then returns whatever `restart` is. Ctrl+C returns.
-- **Exit is a shutdown:** when `run_agent` returns, the `finally` in `main` deregisters the agent
-  through `/api/deregister`, which is not reclaimable, and stops the proxy.
+- **Exit is a shutdown:** when `run_agent` returns, or `main` exits on any check after the
+  launch registration, `main` deregisters the agent through `/api/deregister`, which is not
+  reclaimable, and stops the proxy where one started. One block in `main` does this for every
+  exit.
 
 ## Agent names
 
