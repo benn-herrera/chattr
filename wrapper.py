@@ -489,9 +489,9 @@ def _refuse_launch(refusal: RegistrationRefused):
 
 
 def _reregistration(server_port: int, base: str, name: str | None):
-    """The function a heartbeat thread calls on every 409: register again under `name`.
+    """Return the function a heartbeat thread calls on every 409: it registers again under `name`.
 
-    It returns the new registration, or None when the server refuses it, printing
+    That function returns the new registration, or None when the server refuses it, printing
     a refusal only when it differs from the last one printed. Other failures raise.
     """
     last_refusal = None

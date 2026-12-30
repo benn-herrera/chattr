@@ -217,8 +217,9 @@ form, although `_parse_name` reads it as `(base, 1)`.
   dicts `get_all`, `get_instance`, `get_instances_for` and `get_agent_config` return, and those
   `register`, `claim` and `rename` return. One function computes it, from the instance's base and
   name, when the output is built, giving the display SPEC.md "Agent identity" states:
-  - a name equal to the base gets the family's `label` from its `[agents.<base>]` config, or the
-    base capitalised where none is set;
+  - a name equal to the base gets the family's display name from `family_label`: its `label`
+    from its `[agents.<base>]` config, or the base capitalised where none is set. The page's
+    `base_colors` labels come from `family_label` too;
   - a name of the numbered form `base-N` gets that label, a space and N, as `Claude 1` for
     `claude-1`;
   - any other name gets the name itself.
@@ -281,8 +282,9 @@ form, although `_parse_name` reads it as `(base, 1)`.
   status 1 without starting the agent and without a second registration. Under `--restart`,
   `run_agent` in `wrapper_unix.py` and `wrapper_windows.py` relaunches the CLI under the identity
   registered at launch and does not register again.
-- **After a 409:** one function in `wrapper.py`, which `wrapper_api.py` imports, handles a 409
-  from the heartbeat for both wrappers. It calls `_register_instance` with the wrapper's
+- **After a 409:** `_reregistration` in `wrapper.py`, which `wrapper_api.py` imports, returns the
+  function that handles a 409 from the heartbeat for both wrappers. It calls `_register_instance`
+  with the wrapper's
   `args.name`, so a chosen name is requested again and never replaced by a server-assigned one.
   - On success it returns the new registration, which the calling heartbeat thread applies to
     its identity.
@@ -296,7 +298,7 @@ form, although `_parse_name` reads it as `(base, 1)`.
 
 ## Mention notifications
 
-- **One home for the line:** a function in `agents.py` builds the notification line from a list
+- **One home for the line:** `mention_line` in `agents.py` builds the notification line from a list
   of places, as SPEC.md "Mention notifications" states. The tag and the joining are written
   there and nowhere else. `wrapper.py` and `app.py` each call it, and both already import
   `agents`.
@@ -308,7 +310,8 @@ form, although `_parse_name` reads it as `(base, 1)`.
 - **Typing:** `_queue_watcher` types a raw prompt as it is. To every other prompt it appends
   `ROLE: <role>` when `/api/roles` gives the agent a role, and `RULES:` with the active rules when
   SPEC.md "Mention notifications" says they are due, by the rules epoch and the server's
-  `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with `_one_line` and types it. It appends nothing else.
+  `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with
+  `_one_line` and types it. It appends nothing else.
 - **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, needs a
   non-negative integer `source_msg_id` N and answers 400 without one. It builds the conversion
   prompt from the line for the place `#<channel>`, then ` - conversion request: ` and an

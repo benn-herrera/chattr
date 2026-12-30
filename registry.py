@@ -38,7 +38,7 @@ class RuntimeRegistry:
         self._lock = threading.Lock()
         self._bases: dict[str, dict] = {}          # base name → config template
         self._instances: dict[str, Instance] = {}   # canonical name → Instance
-        self._renames: dict[str, str] = {}           # old name → new name (for heartbeat redirect)
+        self._renames: dict[str, str] = {}           # old name → new name (for sender resolution)
         self._reclaimable: dict[str, Instance] = {}  # name → deregistered Instance, recoverable on reconnect
         self._known_names: set[str] = set()          # every name assigned since load, or loaded
         self._on_change_cbs: list = []
@@ -373,7 +373,7 @@ class RuntimeRegistry:
                         inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
                     self._instances[target_name] = inst
                     self._known_names.add(target_name)
-                    # Track rename so wrapper can discover it via heartbeat
+                    # Track rename so mcp_bridge._resolve_tool_identity resolves the old sender name
                     self._renames[old_name] = target_name
                     plain = self._parse_name(old_name)[0] == inst.base
                     renamed = (old_name, target_name, inst.registered_at if plain else 0)
@@ -411,7 +411,8 @@ class RuntimeRegistry:
     def rename(self, old_name: str, new_name: str) -> dict | str:
         """Full identity rename (human-initiated). Returns instance dict or error string.
 
-        Changes the sender ID and tracks the rename for wrapper sync.
+        Changes the sender ID and tracks the rename for sender resolution in
+        mcp_bridge._resolve_tool_identity.
         """
         with self._lock:
             inst = self._instances.get(old_name)
@@ -488,6 +489,11 @@ class RuntimeRegistry:
     def get_base_config(self, base: str) -> dict | None:
         with self._lock:
             return dict(self._bases[base]) if base in self._bases else None
+
+    def family_label(self, base: str) -> str:
+        """The display name of the configured family `base`."""
+        # Takes no lock: `_label` calls it while holding `_lock`.
+        return family_label(self._bases.get(base, {}), base)
 
     def is_agent_family(self, name: str) -> bool:
         """Whether `name` is an agent's, so only that agent's token may act as it.
@@ -636,7 +642,7 @@ class RuntimeRegistry:
 
     def _label(self, inst: Instance) -> str:
         """Display label: the family's for the server-assigned forms, else the name itself."""
-        family = self._bases.get(inst.base, {}).get("label", inst.base.capitalize())
+        family = self.family_label(inst.base)
         if inst.name == inst.base:
             return family
         n_base, n = self._parse_name(inst.name)
@@ -737,6 +743,11 @@ def _inst_from_dict(d: dict) -> Instance:
         token=d["token"], epoch=int(d.get("epoch", 1)), state=d.get("state", "active"),
         registered_at=float(d.get("registered_at", time.time())),
     )
+
+
+def family_label(base_cfg: dict, base: str) -> str:
+    """A family's display name: the `label` in its config `base_cfg`, or `base` capitalised."""
+    return base_cfg.get("label", base.capitalize())
 
 
 def _derive_color(base_hex: str, slot: int) -> str:

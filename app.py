@@ -23,7 +23,7 @@ from jobs import JobStore
 from schedules import ScheduleStore, parse_schedule_spec
 from router import Router
 from agents import AgentTrigger, mention_line
-from registry import RuntimeRegistry
+from registry import RuntimeRegistry, family_label
 from session_store import SessionStore, validate_session_template
 from session_engine import SessionEngine
 
@@ -447,7 +447,7 @@ def configure(cfg: dict, session_token: str = ""):
             # Presence expiry updates the status pills only: it does NOT deregister,
             # and nothing is posted to a channel.
             # Deregistration only happens via /api/deregister (wrapper shutdown)
-            # OR the 60s crash timeout below.
+            # OR the 15s crash timeout below.
             # Short timeout (10s) prevents slot theft when MCP tool calls are intermittent.
             try:
                 now = _time.time()
@@ -464,7 +464,7 @@ def configure(cfg: dict, session_token: str = ""):
                             else:
                                 mcp_bridge._activity[name] = False  # auto-expire
 
-                # Crash timeout: if a wrapper hasn't heartbeated for 60s,
+                # Crash timeout: if a wrapper hasn't heartbeated for 15s,
                 # it's dead — deregister it to free the slot.
                 _CRASH_TIMEOUT = 15
                 registered = set(registry.get_all_names())
@@ -1153,7 +1153,7 @@ async def _rename_agent_from_page(websocket: WebSocket, event: dict, pending: bo
             registry.confirm_pending(old_name)
         return
     if not new_name:
-        result = f"{text.strip()!r} leaves no name: use letters, digits or hyphens"
+        result = f"'{text.strip()}' leaves no name: use letters, digits or hyphens"
     else:
         result = registry.rename(old_name, new_name)
     if isinstance(result, str):
@@ -1192,7 +1192,7 @@ async def websocket_endpoint(websocket: WebSocket):
     # Send base agent colors (used for message coloring, no pills)
     base_colors = {}
     for name, cfg in config.get("agents", {}).items():
-        base_colors[name] = {"color": cfg.get("color", "#888"), "label": cfg.get("label", name)}
+        base_colors[name] = {"color": cfg.get("color", "#888"), "label": family_label(cfg, name)}
     await websocket.send_text(json.dumps({"type": "base_colors", "data": base_colors}))
 
     # Send todos {msg_id: status}
@@ -2257,6 +2257,8 @@ async def register_agent(request: Request):
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
     base = body.get("base", "")
     name = body.get("name")
+    if not isinstance(base, str) or not isinstance(name, (str, type(None))):
+        return JSONResponse({"error": "base and name must be strings"}, status_code=400)
     if not base:
         return JSONResponse({"error": "base is required"}, status_code=400)
     result = registry.register(base, name)

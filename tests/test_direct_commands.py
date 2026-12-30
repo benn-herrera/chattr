@@ -68,7 +68,6 @@ class WrapperTests(unittest.TestCase):
         self.assertTrue(typed[0].startswith("[agentchattr] mentioned in #dev"), typed[0])
         self.assertIn("Reviewer", typed[0])
         self.assertTrue(typed[0].endswith("Be kind"), typed[0])
-        self.assertIn("Be kind", typed[0])
         self.assertEqual(typed[1], "/compact")
 
 

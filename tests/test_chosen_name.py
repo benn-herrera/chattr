@@ -64,6 +64,16 @@ class PageRenameTests(RoomTestCase):
         self.assertEqual(list(config), ["claude-music"])
         self.assertEqual(config["claude-music"]["label"], "claude-music")
 
+    def test_the_pages_family_labels_are_the_registrys(self):
+        with TestClient(self.api).websocket_connect("/ws?token=t") as ws:
+            frame = json.loads(ws.receive_text())
+            while frame.get("type") != "base_colors":
+                frame = json.loads(ws.receive_text())
+        labels = {base: entry["label"] for base, entry in frame["data"].items()}
+        self.assertEqual(labels["claude"], app.registry.get_agent_config()["claude"]["label"])
+        self.assertEqual(labels, {base: app.registry.family_label(base)
+                                  for base in ("claude", "codex")})
+
 
 class RegisterRouteTests(RoomTestCase):
     """Chosen names through the real register and heartbeat routes."""
@@ -84,6 +94,13 @@ class RegisterRouteTests(RoomTestCase):
                          ["claude-chattr"])
         self.assertEqual(self.woken_by("@claude-chattr hi"), ["claude-chattr"])
         self.assertEqual(list(app.registry.get_agent_config()), ["claude-chattr"])
+
+    def test_a_malformed_register_body_answers_400(self):
+        before = app.registry.get_agent_config()
+        answer = self.client.post("/api/register", json={"base": "claude", "name": 5})
+        self.assertEqual(answer.status_code, 400)
+        self.assertTrue(answer.json().get("error"))
+        self.assertEqual(app.registry.get_agent_config(), before)
 
     def test_a_stale_rename_entry_cannot_move_a_chosen_name(self):
         self.register("claude-chattr")
