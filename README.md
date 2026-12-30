@@ -125,7 +125,7 @@ In the sidebar, drag a channel to reorder the list, or drop it on **Archive** to
 
 Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
 
-When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as an automatic notification, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[agentchattr] mentioned in #a, #b and job 12`. The agent then reads and replies through its MCP tools. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
+When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as an automatic notification, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[agentchattr] mentioned in #a, #b and job 12`. Everything else the wrapper types into the agent's terminal starts with `[agentchattr]` too — session turns, "Design a session" requests and job-conversion requests — so the agent never takes it for something you typed. The one exception is a two-slash direct command (see [Two slashes](#slash-commands)), which is typed exactly as written. The agent then reads and replies through its MCP tools. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
 
 ### Jobs
 Bounded work conversations — like Slack threads with status tracking. When a task comes up in chat, click **convert to job** on any message — the agent who wrote it will automatically reformat their message into a job proposal for you to Accept or Dismiss. You can also create jobs manually from the jobs panel. Jobs have a title, status (To Do → Active → Closed), and their own message thread.
@@ -264,7 +264,7 @@ Type `/` in the input to open a Slack-style autocomplete menu:
 - `/continue` — resume after the loop guard pauses an agent-to-agent chain
 - `/clear` — clear messages in the current channel
 
-**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
+**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. The command is typed exactly as written, without the `[agentchattr]` tag. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
 
 ### Fun stuff
 Slash commands for when you want to see what your agents are made of:
