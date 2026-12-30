@@ -302,6 +302,10 @@ form, although `_parse_name` reads it as `(base, 1)`.
   `ROLE: <role>` when `/api/roles` gives the agent a role, and `RULES:` with the active rules when
   SPEC.md "Mention notifications" says they are due, by the rules epoch and the server's
   `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with `_one_line` and types it. It appends nothing else.
-- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, builds the
-  conversion prompt from the line for the place `#<channel>`, then ` - conversion request: ` and
-  the instruction for the request's case.
+- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, needs a
+  non-negative integer `source_msg_id` N and answers 400 without one. It builds the conversion
+  prompt from the line for the place `#<channel>`, then ` - conversion request: ` and an
+  instruction to find message N with `chat_read(channel='<channel>', since_id=S, limit=L)` and
+  propose it with `chat_propose_job`. S is N-1, or -1 when N is 0 or 1, because `chat_read`
+  treats a `since_id` of 0 as not given. L is the number of the channel's messages after S at the
+  request, plus 20, because `chat_read` returns the newest `limit` messages after `since_id`.

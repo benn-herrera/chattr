@@ -1,5 +1,6 @@
 """An agent is told about every tag: several at once, while it starts, and while it is renamed."""
 import json
+import re
 import tempfile
 import threading
 import time
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import agents
 import app
+import mcp_bridge
 import wrapper
 from agents import AgentTrigger, move_notes, take_notes
 from test_unclear_tags import RoomTestCase
@@ -116,18 +118,32 @@ class ConversionRequestTests(RoomTestCase):
         app.registry.register("claude")
         self.client = self.post_client(("/api/trigger-agent", app.trigger_agent_silent))
 
-    def test_a_job_conversion_request_leads_with_the_tagged_line(self):
+    def test_a_conversion_request_names_its_message_and_the_tool_to_read_it(self):
+        for i in range(30):
+            app.store.add("Ben", f"message {i}", channel="dev")
         body = {"agent": "claude", "message": "x", "channel": "dev"}
-        for extra in ({"source_msg_id": 7}, {}):
-            with self.subTest(**extra):
-                self.client.post("/api/trigger-agent", json=body | extra)
+        # A reader that has read the channel before has a cursor, which a falsy since_id falls back to.
+        # Agent names need an authenticated session, so a person's name stands in; the read path is the same.
+        mcp_bridge.chat_read(sender="Ben", channel="dev")
+        for msg_id in (0, 1, 7):
+            with self.subTest(source_msg_id=msg_id):
+                self.client.post("/api/trigger-agent", json=body | {"source_msg_id": msg_id})
                 prompts = [text for text, _ in wrapper._prompts_for(take_notes(self.queue))]
                 self.assertEqual(len(prompts), 1)
                 self.assertTrue(prompts[0].startswith("[agentchattr] mentioned in #dev - conversion request: "),
                                 prompts[0])
                 self.assertIn("chat_propose_job", prompts[0])
-                if extra:
-                    self.assertIn("#7", prompts[0])
+                call = re.search(r"chat_read\(channel='dev', since_id=(-?\d+), limit=(\d+)\)", prompts[0])
+                self.assertIsNotNone(call, prompts[0])
+                text = mcp_bridge.chat_read(sender="Ben", channel="dev", since_id=int(call[1]), limit=int(call[2]))
+                # A short read appends a note after the array; an empty one is a text hint instead.
+                read = json.JSONDecoder().raw_decode(text)[0] if text.startswith("[") else []
+                self.assertIn(msg_id, [m["id"] for m in read], f"{prompts[0]}\n{text}")
+        for extra in ({}, {"source_msg_id": -1}):
+            with self.subTest(**extra):
+                response = self.client.post("/api/trigger-agent", json=body | extra)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(take_notes(self.queue), [])
 
 
 if __name__ == "__main__":

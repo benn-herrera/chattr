@@ -1532,8 +1532,6 @@ function showConvertToJobModal(msgId) {
         document.body.appendChild(modal);
     }
 
-    // Store raw text on modal for the confirm handler
-    modal.dataset.rawText = rawText;
     modal.dataset.sourceMsgId = String(msgId);
 
     // Populate message preview
@@ -1573,9 +1571,9 @@ async function _doConvertToJob() {
     const modal = document.getElementById('convert-job-modal');
     if (!modal) return;
     const agent = modal.querySelector('.convert-job-agent').value;
-    const rawText = modal.dataset.rawText || '';
-    const sourceMsgId = parseInt(modal.dataset.sourceMsgId || '0', 10) || 0;
-    if (!agent) return;
+    const rawId = modal.dataset.sourceMsgId;
+    const sourceMsgId = rawId ? Number(rawId) : NaN;
+    if (!agent || !Number.isInteger(sourceMsgId) || sourceMsgId < 0) return;
 
     closeConvertJobModal();
 
@@ -1590,7 +1588,7 @@ async function _doConvertToJob() {
     };
     if (window.appendMessage) window.appendMessage(statusMsg);
 
-    const instruction = `${window.username}: Please read the following message and use chat_propose_job to propose it as a job. Write a concise title (max 80 chars) and a clear body (max 500 chars) summarizing the task:\n\n---\n${rawText.substring(0, 800)}\n---`;
+    const instruction = `${window.username}: convert message #${sourceMsgId} to a job`;
 
     try {
         await fetch('/api/trigger-agent', {

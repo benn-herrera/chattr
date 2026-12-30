@@ -1983,17 +1983,18 @@ async def trigger_agent_silent(request: Request):
 
     custom_prompt = body.get("prompt", "").strip()
     if not custom_prompt:
-        if source_msg_id is not None:
-            custom_prompt = (
-                f"{mention_line([f'#{channel}'])} "
-                f"- conversion request: use chat history to find message #{source_msg_id} "
-                f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
-            )
-        else:
-            custom_prompt = (
-                f"{mention_line([f'#{channel}'])} "
-                f"- conversion request: use chat_propose_job to propose a job from the referenced message."
-            )
+        if type(source_msg_id) is not int or source_msg_id < 0:  # type() refuses bools, which are ints
+            return JSONResponse({"error": "source_msg_id must be a non-negative integer"}, status_code=400)
+        # chat_read ignores a since_id of 0, so ids 0 and 1 read from -1.
+        since_id = source_msg_id - 1 if source_msg_id >= 2 else -1
+        # chat_read keeps the newest `limit` after since_id; 20 spare keeps the message in reach while more arrive.
+        limit = len(store.get_since(since_id, channel=channel)) + 20
+        custom_prompt = (
+            f"{mention_line([f'#{channel}'])} "
+            f"- conversion request: find message #{source_msg_id} with "
+            f"chat_read(channel='{channel}', since_id={since_id}, limit={limit}) "
+            f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
+        )
     # Resolve to instances if multi-instance
     targets = [agent_name]
     if registry:

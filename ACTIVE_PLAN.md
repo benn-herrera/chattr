@@ -591,6 +591,14 @@ The prompt keeps the approved lead `[agentchattr] mentioned in #<channel> - conv
 A wording change to `[agentchattr] conversion request in #<channel>:` would be a separate later
 change, and only once the user approves it.
 
+Corrected at acceptance: message ids start at 0 (`MessageStore._next_id`), and `chat_read`
+ignores a `since_id` of 0. So `source_msg_id` is any non-negative integer, refused with
+"source_msg_id must be a non-negative integer". The prompt's `since_id` is N-1, or -1 when N is 0
+or 1. `static/jobs.js` proceeds only for an integer id of 0 or more. The test covers N = 0, 1 and
+7, reading as a sender that has a cursor. The landing line is the ARCHITECTURE line ending
+"returns the newest `limit` messages after `since_id`.". Where the scope below says "positive" or
+`since_id=N-1`, this paragraph governs.
+
 Scope:
 
 - `app.py` `trigger_agent_silent` (:1973-2006):
