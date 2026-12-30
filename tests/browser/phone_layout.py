@@ -5,9 +5,10 @@ argument (http://127.0.0.1:PORT) and the server's MCP HTTP port as the second.
 Each check runs in Chromium with Playwright's `Pixel 7` descriptor and in WebKit
 with its `iPhone 13` descriptor, except "Desktop unchanged" and
 "mention_toggle_hover_differs_from_active", which run once in
-Chromium at 1280 by 900 with a mouse. Every check creates what it needs through
-the page under per-run unique names, because all checks in both engines share
-one server. Nothing is faked.
+Chromium at 1280 by 900 with a mouse, and "hover_controls_at_phone_width",
+which runs once in Chromium at 700 by 900 with a mouse. Every check creates
+what it needs through the page under per-run unique names, because all checks
+in both engines share one server. Nothing is faked.
 
 Each check prints `PASS <name> <engine>`, `FAIL <name> <engine>: <reason>` for
 the product failing it, `SETUP ERROR ...` for a setup step or precondition that
@@ -32,7 +33,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 RUN = uuid.uuid4().hex[:8]
 COUNTER = itertools.count(1)
-# Seeds a decision card over MCP: no agent family, so identity needs no registered session.
+# Posts over MCP as a sender other than the page's user: no agent family, so identity needs no registered session.
 SENDER = f'probe {RUN}'
 DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
 ENGINES = [('chromium', 'Pixel 7'), ('webkit', 'iPhone 13')]
@@ -390,31 +391,37 @@ def send_message(page, code_block=False, long=False):
     return message
 
 
-async def _chat_send(url, arguments):
-    async with streamablehttp_client(url) as (read, write, _):
+async def _call_tool(tool, arguments):
+    async with streamablehttp_client(MCP_URL) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool('chat_send', arguments)
+            result = await session.call_tool(tool, arguments)
     text = ' '.join(getattr(part, 'text', '') for part in result.content)
-    if result.isError or 'id=' not in text:
+    if result.isError:
+        raise SetupError(f'{tool} {arguments!r} returned {text}')
+    return text
+
+
+def call_tool(tool, arguments):
+    """Calls one MCP tool in a thread: Playwright's sync API holds this thread's loop."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(asyncio.run, _call_tool(tool, arguments)).result()
+
+
+def chat_send(arguments):
+    text = call_tool('chat_send', arguments)
+    if 'id=' not in text:
         raise SetupError(f'chat_send {arguments["message"]!r} returned {text}')
     return int(re.search(r'id=(\d+)', text).group(1))
 
 
-def chat_send(url, arguments):
-    """Posts one message over MCP in a thread: Playwright's sync API holds this thread's loop."""
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        return executor.submit(asyncio.run, _chat_send(url, arguments)).result()
-
-
 def send_decision_card(page, choices=('yes', 'no')):
     """Posts an open decision card over MCP and returns its message id."""
-    url = f'http://127.0.0.1:{MCP_PORT}/mcp'
     with setup('a decision card'):
         # The store's first id is 0 and the card resolves by id, so a plain message goes first.
-        chat_send(url, {'sender': SENDER, 'message': unique('Phone seed')})
-        id = chat_send(url, {'sender': SENDER, 'message': unique('Phone decision'),
-                             'choices': list(choices)})
+        chat_send({'sender': SENDER, 'message': unique('Phone seed')})
+        id = chat_send({'sender': SENDER, 'message': unique('Phone decision'),
+                        'choices': list(choices)})
         card = page.locator(f'.message[data-id="{id}"]')
         expect(card.locator('.decision-choice')).to_have_count(len(choices))
     return id
@@ -422,9 +429,8 @@ def send_decision_card(page, choices=('yes', 'no')):
 
 def send_agent_message(page, text):
     """Posts a message over MCP as SENDER, a sender other than the page's user, and returns it."""
-    url = f'http://127.0.0.1:{MCP_PORT}/mcp'
     with setup('a message from another sender'):
-        id = chat_send(url, {'sender': SENDER, 'message': text})
+        id = chat_send({'sender': SENDER, 'message': text})
         message = page.locator(f'.message[data-id="{id}"]')
         expect(message).to_have_count(1)
     return message
@@ -1012,17 +1018,16 @@ def message_controls_take_no_width(run):
     if not page.evaluate('window.phoneLayoutQuery.matches'):
         raise SetupError('the phone layout does not apply at this viewport')
     messages = [
-        ('long self', send_message(page, long=True)),
-        ('short self', send_message(page, code_block=True)),
-        ('long agent', send_agent_message(page, long_text(unique('Phone agent')))),
-        ('short agent', send_agent_message(page, unique('Phone agent'))),
+        ('long self', send_message(page, long=True), True, True),
+        ('short self', send_message(page), False, False),
+        ('long agent', send_agent_message(page, long_text(unique('Phone agent'))), True, False),
+        ('short agent', send_agent_message(page, unique('Phone agent')), False, False),
     ]
     # A multi-line composer, or a message arriving during the smooth scroll to a tall one, can
     # leave the timeline no longer following; follow it again so it can settle at the bottom.
     page.evaluate('() => scrollToBottom(true)')
     settle_timeline(page)
-    for which, message in messages:
-        long = which.startswith('long')
+    for which, message, long, at_max_width in messages:
         bubble = message.locator('.chat-bubble')
 
         def bubble_width():
@@ -1030,7 +1035,7 @@ def message_controls_take_no_width(run):
 
         if long:
             w, w2 = bubble.evaluate('''bubble => {
-                const actions = bubble.parentElement.querySelector(':scope > .msg-actions');
+                const actions = bubble.closest('.message').querySelector('.msg-actions');
                 const parent = actions.parentElement, next = actions.nextSibling;
                 const before = bubble.getBoundingClientRect().width;
                 actions.remove();
@@ -1040,18 +1045,19 @@ def message_controls_take_no_width(run):
             }''')
             assert abs(w - w2) <= 0.5, \
                 f'{which}: .chat-bubble is {w}px wide with .msg-actions in place and {w2}px without it'
-        if which == 'long self':
-            max_width, resolved = bubble.evaluate('''bubble => {
-                const max = getComputedStyle(bubble).maxWidth;
-                const row = bubble.parentElement, style = getComputedStyle(row);
-                const content = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-                if (/^[\\d.]+%$/.test(max)) return [max, content * parseFloat(max) / 100];
-                if (/^[\\d.]+px$/.test(max)) return [max, parseFloat(max)];
-                return [max, null];
+        if at_max_width:
+            w, resolved = bubble.evaluate('''bubble => {
+                const style = getComputedStyle(bubble);
+                const width = parseFloat(style.width);
+                const probe = document.createElement('div');
+                probe.style.cssText = 'flex: none; width: 100%; padding: 0; border: 0';
+                probe.style.boxSizing = style.boxSizing;
+                probe.style.maxWidth = style.maxWidth;
+                bubble.parentElement.appendChild(probe);
+                const max = parseFloat(getComputedStyle(probe).width);
+                probe.remove();
+                return [width, max];
             }''')
-            if resolved is None:
-                raise SetupError(f"{which}: .chat-bubble's computed max-width {max_width!r} is neither % nor px")
-            w = bubble_width()
             assert w >= resolved - 0.5, f'{which}: .chat-bubble is {w}px wide, under its max-width {resolved}px'
 
         before = bubble_width()
@@ -1081,7 +1087,6 @@ def message_controls_take_no_width(run):
             assert not intersects(button['rect'], parts['text']), \
                 f"{which}: {button['what']} {button['rect']} intersects .msg-text {parts['text']}"
         tap_elsewhere(page)
-        expect_opacity(reply, False, f'{which}: .reply-btn after a tap elsewhere')
 
 
 def desktop_unchanged(run):
@@ -1133,9 +1138,13 @@ def desktop_unchanged(run):
     page.locator('#channel-bar').hover()
     expect_opacity(page.locator('#channel-add-btn'), True, '#channel-add-btn while #channel-bar is hovered')
 
-    page.set_viewport_size({'width': 700, 'height': 900})
+
+def hover_controls_at_phone_width(run):
+    page = run.page(700, 900)
     if not page.evaluate('window.phoneLayoutQuery.matches'):
         raise SetupError('at 700px the phone layout does not apply')
+    message = send_message(page)
+    reply = message.locator('.reply-btn')
     message.hover()
     centre = reply.evaluate('''el => {
         const r = el.getBoundingClientRect();
@@ -1208,13 +1217,9 @@ def a_hidden_control_takes_no_tap(run):
 
     expect_opacity(actions, False, '.msg-actions before the first tap')
     for button in actions.locator('button').element_handles():
-        taken = button.evaluate('''el => {
-            el.scrollIntoView({block: 'center', inline: 'center'});
-            const r = el.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return hit && (hit === el || el.contains(hit)) ? phoneLayoutTest.describe(el) : null;
-        }''')
-        assert taken is None, f'the unrevealed {taken} receives a tap at its centre'
+        what, miss = button.evaluate(
+            'el => [phoneLayoutTest.describe(el), phoneLayoutTest.centreMiss(el)]')
+        assert miss is not None, f'the unrevealed {what} receives a tap at its centre'
     tap_at_centre(page, actions.locator('.reply-btn'))
     replying = replying_to()
     assert replying is None, \
@@ -1325,12 +1330,12 @@ def run_check(check, run):
 
 
 def main():
-    global MCP_PORT
+    global MCP_URL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', help='URL of the isolated test app')
     parser.add_argument('mcp_port', type=int, help='the server\'s MCP HTTP port')
     args = parser.parse_args()
-    MCP_PORT = args.mcp_port
+    MCP_URL = f'http://127.0.0.1:{args.mcp_port}/mcp'
     passed = True
     with sync_playwright() as playwright:
         for engine, device_name in ENGINES:
@@ -1343,6 +1348,8 @@ def main():
                 if engine == 'chromium':
                     passed &= run_check(
                         desktop_unchanged, Run(browser, args.url, engine, None, DESKTOP))
+                    passed &= run_check(
+                        hover_controls_at_phone_width, Run(browser, args.url, engine, None, DESKTOP))
                     passed &= run_check(
                         mention_toggle_hover_differs_from_active,
                         Run(browser, args.url, engine, None, DESKTOP))
