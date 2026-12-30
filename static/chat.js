@@ -1768,8 +1768,8 @@ function showAgentNameModal(opts) {
         subtitleEl.textContent = `Current ID: @${opts.name}`;
     }
 
-    inputEl.value = opts.label;
-    inputEl.placeholder = opts.label;
+    inputEl.value = opts.name;
+    inputEl.placeholder = opts.name;
 
     // Remove old listeners by cloning
     const newCancel = cancelBtn.cloneNode(true);
@@ -1836,7 +1836,7 @@ function showPillPopover(pillEl, opts) {
         <div class="pill-popover-section">
             <label class="pill-popover-label">${opts.mode === 'pending' ? 'Name this agent' : 'Rename'}</label>
             <div class="pill-popover-rename-row">
-                <input type="text" class="pill-popover-input" value="${escapeHtml(opts.label)}" maxlength="24" spellcheck="false" />
+                <input type="text" class="pill-popover-input" value="${escapeHtml(opts.name)}" maxlength="24" spellcheck="false" />
                 <button class="pill-popover-confirm">${opts.mode === 'pending' ? 'Confirm' : 'Rename'}</button>
             </div>
         </div>

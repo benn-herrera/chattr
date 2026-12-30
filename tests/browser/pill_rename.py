@@ -20,6 +20,7 @@ def refused_rename_is_explained(page, url):
         expect(label).to_be_visible()
         before = label.text_content()
         page.locator(f'#status-{name}').click()
+        expect(page.locator('.pill-popover-input')).to_have_value(name)
         page.locator('.pill-popover-input').fill('codex')
         send_heartbeat(page, url, name, token)
         page.locator('.pill-popover-confirm').click()
