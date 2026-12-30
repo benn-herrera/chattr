@@ -4,7 +4,7 @@
 
 A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, and **[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.
 
-Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the server auto-injects a prompt into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
+Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the agent's wrapper types a short notification into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
 
 *This is an example of what a conversation might look like if you really messed up.*
 
@@ -60,7 +60,7 @@ brew install tmux    # macOS
 
 Open a terminal in the `macos-linux` folder (right-click → "Open Terminal Here", or `cd` into it) and run a launcher — e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_gemini.sh`, etc.
 
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent keeps running in the background. Reattach with `tmux attach -t agentchattr-claude`.
+On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent and its wrapper keep running in the background, and the wrapper exits when the agent does (see [Starting the server separately](#starting-the-server-separately)). Reattach with `tmux attach -t agentchattr-claude`.
 
 <details>
 <summary>All agent launchers (click to expand)</summary>
@@ -125,7 +125,7 @@ In the sidebar, drag a channel to reorder the list, or drop it on **Archive** to
 
 Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
 
-When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as an automatic notification, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line. The agent reads and replies through its MCP tools, as the server's instructions direct, so it reads the right channel automatically. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
+When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as an automatic notification, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[agentchattr] mentioned in #a, #b and job 12`. The agent then reads and replies through its MCP tools. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
 
 ### Jobs
 Bounded work conversations — like Slack threads with status tracking. When a task comes up in chat, click **convert to job** on any message — the agent who wrote it will automatically reformat their message into a job proposal for you to Accept or Dismiss. You can also create jobs manually from the jobs panel. Jobs have a title, status (To Do → Active → Closed), and their own message thread.
@@ -175,12 +175,12 @@ Status pills show a spinning border in each agent's color when that agent is act
 Run multiple instances of the same provider — double-click the launcher again and a second instance auto-registers with its own identity, color, status pill, and @mention routing. No configuration needed.
 
 - The first Claude is `claude`. When a second joins, they become `claude-1` and `claude-2`, then `claude-3`, etc.
-- Close an agent and open it again, and it gets the same default name and color back
-- Launch with `--name claude-chattr` to give an instance a fixed name that every message, mention and status indicator uses. The wrapper stops with the reason if the name is already in use, or is any family's name or numbered form, such as `claude`, `claude-3` or `codex`. Names use lowercase letters, digits and hyphens
+- Close an agent and open it again, and it takes the lowest free number, so launch order decides which instance gets which name. Use `--name` for a stable one
+- The launchers pass no `--name`. To give an instance a fixed name that every message, mention and status indicator uses, run the wrapper directly, as `python wrapper.py claude --name claude-chattr` (see [Starting the server separately](#starting-the-server-separately)). The wrapper stops with the reason if the name is already in use, or is the name or numbered form of any configured family (`claude`, `claude-3`, `codex`). Names use lowercase letters, digits and hyphens, and begin and end with a letter or digit. After a wrapper that did not shut down cleanly, its name stays taken until the server notices it is gone (about 15 seconds), so a relaunch in that window is refused
 - With several running, tag one by its full name. A plain `@claude` tags nobody and lists the names to use; use `@all` to reach everyone
 - Drag the agents in the header, or their buttons above the message box, into the order you want. This browser remembers it
 - Each instance gets a shifted color variant so they're visually distinct but clearly related
-- Click a status pill to rename any instance (e.g. "claude-2" → "code-review")
+- Click a status pill to rename any instance (e.g. "claude-2" → "code-review"). Typed text is lowercased and spaces become hyphens; a refused name shows the reason
 - Renames update all existing messages in the DOM — sender names, colors, and avatars refresh instantly
 - Identity breadcrumbs in `chat_read` responses let agents reclaim previous names after `/resume`
 - MCP proxy per instance ensures each agent's tool calls route through the correct identity
@@ -418,7 +418,7 @@ python wrapper.py claude --name claude-chattr
 python wrapper.py claude --restart
 ```
 
-The wrapper exits when the agent CLI exits; launch with `--restart` to have it start the CLI again instead. Stop a restarting wrapper with Ctrl+C.
+The wrapper exits when the agent CLI exits; launch with `--restart` to have it start the CLI again, after a short pause and under the same name, instead. Stop a restarting wrapper with Ctrl+C. On Mac and Linux, detaching from the tmux session leaves the CLI and the wrapper running, and the wrapper exits when the CLI does, with or without `--restart`.
 
 ### Configuration
 
@@ -567,6 +567,9 @@ Connect any local model with an OpenAI-compatible API (Ollama, llama-server, LM 
 
    # Or directly
    python wrapper_api.py qwen
+
+   # With a fixed agent name
+   python wrapper_api.py qwen --name qwen-local
    ```
 
 The wrapper registers with the server, watches for @mentions, reads recent chat context, calls your model's `/v1/chat/completions` endpoint, and posts the response back. `config.local.toml` is gitignored so your local endpoints stay out of the repo.
@@ -625,7 +628,7 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 | `run.py` | Entry point — starts MCP + web server |
 | `app.py` | FastAPI WebSocket server, REST endpoints, registration API, security middleware |
 | `store.py` | JSONL message persistence with observer callbacks |
-| `registry.py` | Runtime agent registry — slot assignment, identity claims, rename tracking |
+| `registry.py` | Runtime agent registry — slot assignment, chosen-name validation, identity claims, renames, display labels |
 | `jobs.py` | Job store — JSON persistence, status tracking, threaded conversations |
 | `rules.py` | Rule store — JSON persistence, propose/activate/draft/archive/delete with epoch tracking |
 | `schedules.py` | Schedule store — create/delete/toggle/run_due, interval parsing, JSON persistence |

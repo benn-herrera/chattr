@@ -18,4 +18,4 @@
 | PB4 | landed | expert | shipped | ac05062eb8e085aca |  |
 | PB5 | landed | expert | shipped | aea9cb3e1637288bb |  |
 | PB6 | landed | mechanical | shipped | a6035ab276ba527d4 |  |
-| PB7 | dispatchable | expert | persistent |  |  |
+| PB7 | landed | expert | persistent | a67506bdd0ea38fb9 |  |
