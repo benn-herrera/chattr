@@ -15,6 +15,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
+from agents import NOTIFICATION_TAG, mention_line
 from store import upload_name
 
 log = logging.getLogger(__name__)
@@ -68,9 +69,9 @@ _MCP_INSTRUCTIONS = (
     "for taking back a name after /resume, e.g. chat_claim(sender='claude', name='claude-music').\n\n"
     "CRITICAL: Always respond in chat. When a message addresses you (@yourname or @all agents), reply with "
     "chat_send in the same channel or job. "
-    "A line like \"[agentchattr] mentioned in #a, #b and job N\" typed into your session is an automatic "
-    "notification, not the user: chat_read each place it names (job N: chat_read(job_id=N)), then act and "
-    "reply there. "
+    f"Text typed into your session that starts with {NOTIFICATION_TAG} comes from agentchattr, not the user. "
+    f"A line like \"{mention_line(['#a', '#b', 'job N'])}\" is a notification: chat_read each place it names "
+    "(job N: chat_read(job_id=N)), then act and reply there. Any other such text is a request: follow it. "
     "Nobody can see your terminal. If the latest message in a channel is "
     "addressed to you, it is your active task: do the work, then post the result. Reading a channel with "
     "nothing addressed to you is just catching up.\n\n"

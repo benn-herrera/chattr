@@ -14,8 +14,8 @@ Cross-platform:
 How it works:
   1. Starts the agent CLI in an interactive terminal.
   2. Watches the queue file in the background for @mentions from the chat room.
-  3. When triggered, injects "[agentchattr] mentioned in #channel".
-  4. The agent picks up the prompt as if the user typed it.
+  3. When triggered, injects the mention notification line (agents.mention_line).
+  4. The agent reads the line as coming from agentchattr, not the user, as its MCP instructions say.
 """
 
 import json
@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-from agents import mention_line, move_notes, take_notes
+from agents import NOTIFICATION_TAG, mention_line, move_notes, take_notes
 
 ROOT = Path(__file__).parent
 
@@ -575,13 +575,17 @@ def _report_rule_sync(server_port: int, agent_name: str, epoch: int, token: str 
 
 
 def _prompts_for(notes: list[dict]) -> list[tuple[str, bool]]:
-    """(text, raw) to type for these notes. All the places to read go into one prompt."""
+    """(text, raw) to type for these notes. All the places to read go into one prompt.
+    Every text but a raw one starts with NOTIFICATION_TAG."""
     prompts, places = [], []
     read_at = 0
     for note in notes:
         custom = note.get("prompt")
         if isinstance(custom, str) and custom.strip():
-            prompt = (custom.strip(), note.get("raw") is True)
+            text, raw = custom.strip(), note.get("raw") is True
+            if not raw and not text.startswith(NOTIFICATION_TAG):
+                text = f"{NOTIFICATION_TAG} {text}"
+            prompt = (text, raw)
             if prompt not in prompts:
                 prompts.append(prompt)
             continue

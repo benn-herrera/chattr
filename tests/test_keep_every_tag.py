@@ -44,12 +44,13 @@ class NoteTests(unittest.TestCase):
         self.tag(job_id=3)
         self.assertEqual(self.prompts(), ["[agentchattr] mentioned in #mining, #christmas and job 3"])
 
-    def test_written_prompts_do_not_replace_a_tag_or_each_other(self):
+    def test_written_prompts_are_tagged_once_and_do_not_replace_a_tag_or_each_other(self):
+        tag = agents.NOTIFICATION_TAG
         self.tag("plans", prompt="Your turn")
         self.tag("dev")
-        self.tag("news", prompt="Daily summary")
+        self.tag("news", prompt=f"{tag} Daily summary")
         prompts = self.prompts()
-        self.assertEqual([prompts[0], prompts[2]], ["Your turn", "Daily summary"])
+        self.assertEqual([prompts[0], prompts[2]], [f"{tag} Your turn", f"{tag} Daily summary"])
         self.assertIn("#dev", prompts[1])
 
     def test_nothing_is_lost_while_the_notes_are_being_read(self):
@@ -130,8 +131,8 @@ class ConversionRequestTests(RoomTestCase):
                 self.client.post("/api/trigger-agent", json=body | {"source_msg_id": msg_id})
                 prompts = [text for text, _ in wrapper._prompts_for(take_notes(self.queue))]
                 self.assertEqual(len(prompts), 1)
-                self.assertTrue(prompts[0].startswith("[agentchattr] mentioned in #dev - conversion request: "),
-                                prompts[0])
+                self.assertTrue(
+                    prompts[0].startswith(f"{agents.NOTIFICATION_TAG} conversion request in #dev: "), prompts[0])
                 self.assertIn("chat_propose_job", prompts[0])
                 call = re.search(r"chat_read\(channel='dev', since_id=(-?\d+), limit=(\d+)\)", prompts[0])
                 self.assertIsNotNone(call, prompts[0])

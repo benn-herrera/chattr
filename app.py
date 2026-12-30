@@ -22,7 +22,7 @@ from summaries import SummaryStore
 from jobs import JobStore
 from schedules import ScheduleStore, parse_schedule_spec
 from router import Router
-from agents import AgentTrigger, mention_line
+from agents import AgentTrigger
 from registry import RuntimeRegistry, family_label
 from session_store import SessionStore, validate_session_template
 from session_engine import SessionEngine
@@ -1990,8 +1990,7 @@ async def trigger_agent_silent(request: Request):
         # chat_read keeps the newest `limit` after since_id; 20 spare keeps the message in reach while more arrive.
         limit = len(store.get_since(since_id, channel=channel)) + 20
         custom_prompt = (
-            f"{mention_line([f'#{channel}'])} "
-            f"- conversion request: find message #{source_msg_id} with "
+            f"conversion request in #{channel}: find message #{source_msg_id} with "
             f"chat_read(channel='{channel}', since_id={since_id}, limit={limit}) "
             f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
         )

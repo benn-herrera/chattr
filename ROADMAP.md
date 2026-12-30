@@ -123,10 +123,3 @@ mentions.
 
 agentchattr has no opencode harness. Its push route is not yet chosen.
 
-### A job-conversion request opens with "mentioned in" though nobody mentioned the agent
-
-A job-conversion request begins `[agentchattr] mentioned in #<channel> - conversion request: `
-(SPEC.md "Mention notifications"), but converting a message posts no mention. The MCP
-instructions then point the agent at the latest message addressed to it, which competes with the
-conversion instruction. The proposed lead is `[agentchattr] conversion request in #<channel>: `;
-it changes wording the user approved, so it waits for the user's decision.

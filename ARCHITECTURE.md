@@ -298,15 +298,19 @@ form, although `_parse_name` reads it as `(base, 1)`.
 
 ## Mention notifications
 
-- **One home for the line:** `mention_line` in `agents.py` builds the notification line from a list
-  of places, as SPEC.md "Mention notifications" states. The tag and the joining are written
-  there and nowhere else. `wrapper.py` and `app.py` each call it, and both already import
-  `agents`.
+- **One home for the tag:** `NOTIFICATION_TAG` in `agents.py` holds `[agentchattr]`, and no other
+  product code writes it. `mention_line` there builds the notification line from it and a list of
+  places, as SPEC.md "Mention notifications" states, and the joining is written there and nowhere
+  else. `wrapper.py` calls it, and `mcp_bridge.py` builds the MCP instructions' sentence about the
+  tag and their example notification line from the two.
 - **Building the prompts:** `_prompts_for` in `wrapper.py` turns the queued notes into the texts
   to type. Each note without its own `prompt` contributes a place: `#<channel>`, or `job <id>`
   for a note with a `job_id`. The places, each kept once, become one line from that function,
-  typed where the first such note fell among the notes. A note's own `prompt` passes through as
-  it is, once, with its `raw` flag.
+  typed where the first such note fell among the notes. A note's own `prompt` passes through
+  once, with its `raw` flag. Unless the note is raw, the prompt is prefixed with
+  `NOTIFICATION_TAG` and a space where it does not already start with the tag. That is the one
+  place a queued prompt gets the tag, whoever queued it: the session engine, the "Design a
+  session" request or `/api/trigger-agent`.
 - **Typing:** `_queue_watcher` types a raw prompt as it is. To every other prompt it appends
   `ROLE: <role>` when `/api/roles` gives the agent a role, and `RULES:` with the active rules when
   SPEC.md "Mention notifications" says they are due, by the rules epoch and the server's
@@ -314,8 +318,8 @@ form, although `_parse_name` reads it as `(base, 1)`.
   `_one_line` and types it. It appends nothing else.
 - **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, needs a
   non-negative integer `source_msg_id` N and answers 400 without one. It builds the conversion
-  prompt from the line for the place `#<channel>`, then ` - conversion request: ` and an
-  instruction to find message N with `chat_read(channel='<channel>', since_id=S, limit=L)` and
+  prompt as `conversion request in #<channel>: `, then an instruction to find message N with
+  `chat_read(channel='<channel>', since_id=S, limit=L)` and
   propose it with `chat_propose_job`. S is N-1, or -1 when N is 0 or 1, because `chat_read`
   treats a `since_id` of 0 as not given. L is the number of the channel's messages after S at the
   request, plus 20, because `chat_read` returns the newest `limit` messages after `since_id`.
