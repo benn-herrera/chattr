@@ -389,6 +389,431 @@ Done-line: `ACTIVE_PLAN_REVIEW.md` exists, and the checkpoint gate passes: `just
 
 ## Post-plan burndown
 
+The items below are drafted from `ACTIVE_PLAN_REVIEW.md`, one per root-cause group there, with
+three merges. PB1 covers R1, R2, R3 and R4: R1 and R2 edit the same `_MCP_INSTRUCTIONS` sentences
+in `mcp_bridge.py`, and R1, R3 and R4 rewrite the same two paragraphs of SPEC.md "Mention
+notifications", so one package writes each once. PB2 is R5. PB3 is R6, whose three fixes are each
+a few lines and close together in one commit.
+
+- **Order:** PB1, PB2, PB3, serially in the one shared working tree: one lands before the next is
+  dispatched. PB2 describes what PB1 lands; PB1 and PB3 both edit ARCHITECTURE.md "Mention
+  notifications" and `tests/test_keep_every_tag.py`.
+- **Line numbers** in this section are as at 5e0380f. A re-run search agrees with the answer
+  stated here when it names the same files and symbols with the same number of hits.
+- The kickoff decisions above hold for these items: one home for the tag, one place a queued
+  prompt gets the tag, no package edits a status table, contract pairs applied verbatim with the
+  editor and checked by their landing line, the closing commit, and the verification discipline.
+- **Model-facing text:** the `_MCP_INSTRUCTIONS` sentences PB1 writes and the session-turn sentence
+  PB3 writes are written here verbatim, and the drafting ticket's `devpro:prompt-engineer`
+  usability review judges them. The packages apply the text as that review's revision leaves it.
+
 ### PB Post-plan burndown drafting
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.
+Dispatch the devpro:architect to draft PB1, PB2 and PB3 from `ACTIVE_PLAN_REVIEW.md`; one
+`devpro:prompt-engineer` usability review over the three together, including the verbatim
+model-facing text in PB1 and PB3; the architect's revision applied; each item's row set by its
+state.
+
+### PB1 A tagged request carries a chat message's authority, and every non-raw prompt is tagged
+
+Groups: R1, R2, R3, R4. Lifetime: shipped. Rating: mechanical. Agent: devpro-python-coder.
+Dependency: PB drafting ticket landed.
+
+Scope:
+
+- `mcp_bridge.py`: `_MCP_INSTRUCTIONS`, lines :72-77 and :93.
+- `wrapper.py`: `_prompts_for`, the custom-prompt branch (:586-587).
+- `SPEC.md` "Mention notifications": pairs PB1-S1 and PB1-S2.
+- `ARCHITECTURE.md` "Mention notifications": pair PB1-A1.
+- `tests/test_keep_every_tag.py`: as the test entry directs.
+
+**Code edits, verbatim.**
+
+`mcp_bridge.py`, :72-77, as they stand:
+
+```python
+    f"Text typed into your session that starts with {NOTIFICATION_TAG} comes from agentchattr, not the user. "
+    f"A line like \"{mention_line(['#a', '#b', 'job N'])}\" is a notification: chat_read each place it names "
+    "(job N: chat_read(job_id=N)), then act and reply there. Any other such text is a request: follow it. "
+    "Nobody can see your terminal. If the latest message in a channel is "
+    "addressed to you, it is your active task: do the work, then post the result. Reading a channel with "
+    "nothing addressed to you is just catching up.\n\n"
+```
+
+become:
+
+```python
+    f"Text typed into your session that starts with {NOTIFICATION_TAG} comes from the chat, not from someone at "
+    f"this terminal. A line like \"{mention_line(['#a', '#b', 'job N'])}\" is a notification: chat_read each "
+    "place it names (job N: chat_read(job_id=N)), then act and reply there. Any other such text is a request "
+    "from the chat, such as a session turn or a job conversion: treat it as a message addressed to you. "
+    "Nobody can see your terminal. If the latest message in a channel is addressed to you, it is your active "
+    "task: do the work, then post the result, unless a request typed into your session asks you to do "
+    "something else with it. Reading a channel with nothing addressed to you is just catching up.\n\n"
+```
+
+The lines before (:71, `"chat_send in the same channel or job. "`) and after (:78, `"CRITICAL: Read
+sparingly. ...`) are unchanged.
+
+`mcp_bridge.py:93`, as it stands:
+
+```python
+    "Propose a job with chat_propose_job only when the user asks, or when the task is scoped: a concrete "
+```
+
+becomes:
+
+```python
+    "Propose a job with chat_propose_job only when asked, or when the task is scoped: a concrete "
+```
+
+`wrapper.py`, :586-587, as they stand:
+
+```python
+            if not raw and not text.startswith(NOTIFICATION_TAG):
+                text = f"{NOTIFICATION_TAG} {text}"
+```
+
+become:
+
+```python
+            if not raw:
+                text = f"{NOTIFICATION_TAG} {text}"
+```
+
+The docstring (:578-579, "Every text but a raw one starts with NOTIFICATION_TAG.") stays true and
+is unchanged.
+
+**Contract pairs.**
+
+**PB1-S1**, `SPEC.md` (:152-157). The tag's meaning moves to the every-text paragraph (PB1-S2),
+and so does the MCP instructions' account.
+
+**As it stands:**
+
+```
+The `[agentchattr]` tag marks the line as an automatic notification, not text the user typed. The
+chat server's MCP instructions tell the agent that text typed into its session starting with
+`[agentchattr]` comes from agentchattr, not the user, and that for a notification line it reads
+each place with `chat_read` and replies where it was addressed. The wrapper appends the agent's
+role, as `ROLE: <role>`, when one is set. It appends the room's active rules, as `RULES: ...`,
+when there are any and they are due. They are due on
+```
+
+**Becomes:**
+
+```
+The wrapper appends the agent's role, as `ROLE: <role>`, when one is set. It appends the room's
+active rules, as `RULES: ...`, when there are any and they are due. They are due on
+```
+
+Landing line: ``The wrapper appends the agent's role, as `ROLE: <role>`, when one is set. It appends the room's``
+
+**PB1-S2**, `SPEC.md` (:164-170). States the direct-command exception once, the tag rule without
+the already-tagged exemption, and the MCP instructions' outcome for a request.
+
+**As it stands:**
+
+```
+Every text the wrapper types into an agent's CLI starts with `[agentchattr]`, except a direct
+command. A notification that carries its own prompt text, such as a session turn, a "Design a
+session" request or a job-conversion request, is typed as `[agentchattr] ` followed by that text,
+or as given where the text already starts with `[agentchattr]`, with the role and rules appended
+as above. A job-conversion request begins `[agentchattr] conversion request in #<channel>: `,
+followed by its instruction. A direct command is typed exactly as given, with nothing added
+before or after it.
+```
+
+**Becomes:**
+
+```
+Every text the wrapper types into an agent's CLI starts with `[agentchattr] `, except a direct
+command, which is typed as given with nothing added before or after it. The tag marks the text as
+coming from the chat, not from someone at the agent's terminal. A notification that carries its
+own prompt text, such as a session turn, a "Design a session" request or a job-conversion request,
+is typed as the tag followed by that text, with the role and rules appended as above. A
+job-conversion request begins `[agentchattr] conversion request in #<channel>: `, followed by its
+instruction. The chat server's MCP instructions tell the agent two things about tagged text. For a
+notification line, it reads each place with `chat_read` and replies where it was addressed. Any
+other tagged text is a request from the chat, which the agent treats as a message addressed to it,
+and which wins where it asks the agent to do something else with the latest message addressed to
+it, such as proposing it as a job.
+```
+
+Landing line: `coming from the chat, not from someone at the agent's terminal. A notification that carries its`
+
+**PB1-A1**, `ARCHITECTURE.md` (:310-311).
+
+**As it stands:**
+
+```
+  once, with its `raw` flag. Unless the note is raw, the prompt is prefixed with
+  `NOTIFICATION_TAG` and a space where it does not already start with the tag. That is the one
+```
+
+**Becomes:**
+
+```
+  once, with its `raw` flag. Unless the note is raw, the prompt is prefixed with
+  `NOTIFICATION_TAG` and a space, whatever it starts with. That is the one
+```
+
+Landing line: `` `NOTIFICATION_TAG` and a space, whatever it starts with. That is the one `` (the
+code span's padding spaces are not part of it)
+
+**Facts.**
+
+- `_MCP_INSTRUCTIONS` is 3188 characters at 5e0380f; with both edits it is about 3365, under the
+  4096 cap `test_whole_text_fits_what_claude_code_keeps` (`tests/test_mcp_instructions.py:14`)
+  holds. The done-line's `just test` runs that test.
+- `mcp_bridge.py:93` reads "Propose a job with chat_propose_job only when the user asks, or when
+  the task is scoped". A job-conversion request is declared to come from the chat, not from
+  someone at the terminal, so "the user asks" would not cover it; "asked" covers a request typed
+  into the session and a message addressed to the agent alike.
+  `grep -c 'only when asked, or when the task is scoped' mcp_bridge.py` answers 0 at 5e0380f.
+- `git grep -n "_MCP_INSTRUCTIONS\|follow it\|active task" -- '*.py'` answers `mcp_bridge.py:59`,
+  `:74`, `:76`, `:956` and `tests/test_mcp_instructions.py:15`, `:18` (plus a comment in
+  `tests/browser/phone_layout.py:1087` unrelated to it). No test pins the instructions' wording.
+- `git grep -n "already start" -- '*.md' '*.py' ':!ACTIVE_PLAN*'` answers `ARCHITECTURE.md:311`
+  and `SPEC.md:167`, the two clauses PB1-A1 and PB1-S2 remove. No product caller sends a prompt
+  starting with the tag (`git grep -n -F '[agentchattr]' -- '*.py' ':!tests'` answers
+  `agents.py:14`, the constant, alone).
+- `git grep -n "MCP instructions\|not the user\|active task" -- '*.md' ':!ACTIVE_PLAN*'` answers
+  `ARCHITECTURE.md:304` (still true after PB1), `README.md:331` (PB2's) and `SPEC.md:153-154`
+  (PB1-S1's passage).
+
+**Test entry.**
+
+1. *A queued prompt is always typed with the tag added* (changes
+   `test_written_prompts_are_tagged_once_and_do_not_replace_a_tag_or_each_other`,
+   `tests/test_keep_every_tag.py:47`, renamed
+   `test_written_prompts_are_always_tagged_and_do_not_replace_a_tag_or_each_other`). Shows SPEC
+   "Mention notifications" as PB1-S2 leaves it: a notification that carries its own prompt text
+   "is typed as the tag followed by that text". Tier: unit, against `_prompts_for`, the interface
+   every sender's prompt passes through; real `AgentTrigger` queue, nothing faked, the existing
+   `NoteTests` setup. The third note's prompt (:51) becomes `f"{tag} mentioned in #ops"`; the
+   expectation for prompts 0 and 2 (:53) becomes `[f"{tag} Your turn", f"{tag} {tag} mentioned in #ops"]`;
+   the `#dev` assertion on prompt 1 stays. Oracle: SPEC's "the tag followed by that text", the
+   tag read from `agents.NOTIFICATION_TAG`. Fails on: the already-tagged exemption kept, which
+   types prompt 2 as `[agentchattr] mentioned in #ops`, indistinguishable from a real
+   notification; no prefix; a separator other than one space.
+
+Existing tests kept unchanged: `test_a_conversion_request_names_its_message_and_the_tool_to_read_it`
+(`tests/test_keep_every_tag.py:122`) still fails on a doubled tag from `app.py` tagging too;
+`test_whole_text_fits_what_claude_code_keeps` and `test_still_covers_every_tool_it_explains` hold
+the instructions' length and tool names. The instructions' wording has no machine-checkable
+meaning; the drafting ticket's prompt-engineer review judges it.
+
+**Failure first.**
+
+1. Make the test entry's change, and nothing else.
+2. Run `just test`. Expected: the renamed test fails on `assertEqual`; unittest prints
+   `Lists differ`, then `First differing element 1:` with the values
+   `'[agentchattr] mentioned in #ops'` and `'[agentchattr] [agentchattr] mentioned in #ops'`.
+   Each of the three landing checks answers 0, and
+   `grep -c -F 'from the chat, such as a session turn or a job conversion: treat it as a message addressed to you. ' mcp_bridge.py`
+   answers 0, and `grep -c 'only when asked, or when the task is scoped' mcp_bridge.py` answers 0.
+3. Then make the code edits and apply the three pairs.
+
+**Done-line**, run once at the package's end:
+
+- `just test` passes;
+- `just devpro check-links SPEC.md ARCHITECTURE.md` reports no broken link;
+- each of the three landing checks answers 1;
+- `grep -c -F 'from the chat, such as a session turn or a job conversion: treat it as a message addressed to you. ' mcp_bridge.py`
+  answers 1, `grep -c 'only when asked, or when the task is scoped' mcp_bridge.py` answers 1, and
+  `grep -c 'follow it' mcp_bridge.py` answers 0;
+- `git grep -n "already start" -- '*.md' '*.py' ':!ACTIVE_PLAN*'` answers nothing.
+
+### PB2 README keeps the mention flow together and matches SPEC
+
+Groups: R5. Lifetime: shipped. Rating: expert. Agent: devpro-tech-writer. Dependency: PB1 landed.
+
+Scope: `README.md` alone. The wording is the agent's, matching SPEC.md "Mention notifications" as
+PB1 leaves it.
+
+- `README.md:128`, the mention-notification paragraph:
+  - keep the mention flow together: "The agent then reads and replies through its MCP tools"
+    follows the mention line, and the statement that everything else the wrapper types is tagged,
+    with the direct-command exception, comes after it, so "then" no longer follows a `//compact`
+    (README.md:267 says its result appears in the terminal);
+  - the link label "Two slashes" (`[Two slashes](#slash-commands)`) matches its target heading
+    `### Slash commands` (README.md:260);
+  - "session turns" is replaced by wording the README already uses for sessions (README.md:149-162,
+    `### Sessions`: "agents take turns in defined roles");
+  - "typed exactly as written" becomes SPEC's verified phrasing, "typed as given with nothing
+    added"; `_one_line` (`wrapper.py:603-606`) turns control characters into spaces, so "exactly"
+    overstates;
+  - state that the wrapper appends `ROLE: <role>` when the agent has a role and `RULES: ...` with
+    the room's active rules when they are due (SPEC.md "Mention notifications", the paragraph PB1-S1 leaves before the list of occasions), never
+    to a direct command;
+  - the paragraph today runs seven sentences across five subjects; split it where the subjects
+    change. The join/leave broadcast sentence is a separate subject.
+- `README.md:267`, "The command is typed exactly as written, without the `[agentchattr]` tag.":
+  the same "as given with nothing added" phrasing.
+- `README.md:331`, "If the latest message in a channel is addressed to you, treat it as your
+  active task and execute it directly.": add that other tagged text typed into the agent's
+  session — a session's prompt for its turn, in the term the :128 rewrite uses for sessions, or a
+  job conversion — is treated as a message addressed to the agent, and wins where it asks the
+  agent to do something else with the latest message addressed to it, such as proposing it as a
+  job, as PB1's `_MCP_INSTRUCTIONS` says.
+- `git grep -n 'exactly as written\|session turns\|Two slashes' -- README.md` answers `:128` (all
+  three) and `:267` ("Two slashes", the bold lead, which stays, and "exactly as written").
+
+Test entry: none; README.md has no tests.
+
+Done-line, run once at the package's end:
+
+- `just devpro check-links README.md` reports no broken link;
+- `git grep -n 'exactly as written\|session turns\|\[Two slashes\]' -- README.md` answers nothing;
+- `git diff --stat HEAD -- . ':!ACTIVE_PLAN_STATUS.md' ':!ACTIVE_PLAN.md'` lists `README.md` alone.
+
+### PB3 Pre-existing defects near the change
+
+Groups: R6. Lifetime: shipped. Rating: mechanical. Agent: devpro-python-coder. Dependency: PB2
+landed.
+
+Scope:
+
+- `tests/test_mcp_instructions.py`: the imports and path setup (:3-8).
+- `session_engine.py`: `_assemble_prompt`, the read instruction (:331-332).
+- `app.py`: `trigger_agent_silent` (:1974-1997).
+- `ARCHITECTURE.md` "Mention notifications": pair PB3-A1.
+- `tests/test_keep_every_tag.py`: as the test entry directs.
+
+**Code edits, verbatim.**
+
+`tests/test_mcp_instructions.py`: delete `import sys` (:3), `from pathlib import Path` (:5) and the
+`sys.path.insert(...)` line (:7), and `import mcp_bridge  # noqa: E402` (:8) becomes
+`import mcp_bridge`. Nothing else in the file uses `sys` or `Path`. The other 26 test files that
+carry a `sys.path.insert` stay as they are.
+
+`session_engine.py`, :331-332, as they stand:
+
+```python
+        lines.append("Read recent messages in the channel for context (use 'chat_read' or 'mcp read'), "
+                      "then post your response. Stay focused on the session goal.")
+```
+
+become:
+
+```python
+        lines.append("Read recent messages in the channel for context with chat_read, "
+                      "then post your response. Stay focused on the session goal.")
+```
+
+`app.py`, `trigger_agent_silent`:
+
+- the docstring (:1975) becomes
+  `"""Ask an agent to propose a chat message as a job (no chat message posted)."""`;
+- :1984-1997, as they stand:
+
+  ```python
+      custom_prompt = body.get("prompt", "").strip()
+      if not custom_prompt:
+          if type(source_msg_id) is not int or source_msg_id < 0:  # type() refuses bools, which are ints
+              return JSONResponse({"error": "source_msg_id must be a non-negative integer"}, status_code=400)
+          # chat_read ignores a since_id of 0, so ids 0 and 1 read from -1.
+          since_id = source_msg_id - 1 if source_msg_id >= 2 else -1
+          # chat_read keeps the newest `limit` after since_id; 20 spare keeps the message in reach while more arrive.
+          limit = len(store.get_since(since_id, channel=channel)) + 20
+          custom_prompt = (
+              f"conversion request in #{channel}: find message #{source_msg_id} with "
+              f"chat_read(channel='{channel}', since_id={since_id}, limit={limit}) "
+              f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
+          )
+  ```
+
+  become, the `custom_prompt = body.get(...)` line and the `if not custom_prompt:` line deleted and
+  the block under it dedented one level:
+
+  ```python
+      if type(source_msg_id) is not int or source_msg_id < 0:  # type() refuses bools, which are ints
+          return JSONResponse({"error": "source_msg_id must be a non-negative integer"}, status_code=400)
+      # chat_read ignores a since_id of 0, so ids 0 and 1 read from -1.
+      since_id = source_msg_id - 1 if source_msg_id >= 2 else -1
+      # chat_read keeps the newest `limit` after since_id; 20 spare keeps the message in reach while more arrive.
+      limit = len(store.get_since(since_id, channel=channel)) + 20
+      custom_prompt = (
+          f"conversion request in #{channel}: find message #{source_msg_id} with "
+          f"chat_read(channel='{channel}', since_id={since_id}, limit={limit}) "
+          f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
+      )
+  ```
+
+  The lines after (`# Resolve to instances if multi-instance` onward) are unchanged.
+
+**Contract pairs.**
+
+**PB3-A1**, `ARCHITECTURE.md` (:319-320).
+
+**As it stands:**
+
+```
+- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, needs a
+  non-negative integer `source_msg_id` N and answers 400 without one. It builds the conversion
+```
+
+**Becomes:**
+
+```
+- **Job conversion:** `/api/trigger-agent` in `app.py` needs a non-negative integer
+  `source_msg_id` N and answers 400 without one. It builds the conversion
+```
+
+Landing line: `` `/api/trigger-agent` in `app.py` needs a non-negative integer `` (the code span's
+padding spaces are not part of it)
+
+**Facts and reference searches.**
+
+- `python -m pytest tests` (the `just test` recipe, `justfile:3`) puts the repository root on
+  `sys.path`; `git grep -L "sys.path.insert" -- 'tests/test_*.py'` answers twelve files, among them
+  `tests/test_keep_every_tag.py`, which imports `app`, `agents`, `mcp_bridge` and `wrapper` with
+  no path setup. `git grep -c "sys.path.insert" -- 'tests/*.py' | wc -l` answers 27, this file and
+  the 26 R6 leaves alone.
+- `git grep -n "mcp read" -- ':!ACTIVE_PLAN*'` answers `README.md:48` (the operator's terminal
+  tip, which stays) and `session_engine.py:331`. `git grep -n "mcp read\|_assemble_prompt\|Read recent messages" -- tests/`
+  answers nothing: no test pins the session-turn text.
+- `git grep -n "trigger-agent" -- ':!ACTIVE_PLAN*'` answers `ARCHITECTURE.md:313`, `:319`,
+  `app.py:1973`, `static/jobs.js:1594` and `tests/test_keep_every_tag.py:120`, `:131`, `:145`.
+  `static/jobs.js:1597-1600` sends `agent`, `message`, `channel` and `source_msg_id`, no `prompt`.
+  The tests send `{"agent", "message", "channel"}` (`tests/test_keep_every_tag.py:125`) merged with
+  `source_msg_id` or the 400 cases (:143), no `prompt`. No test pins the `prompt` field.
+  `ARCHITECTURE.md:313` names `/api/trigger-agent` among the senders of a queued prompt, which
+  stays true: it queues the conversion prompt.
+- `grep -c 'custom_prompt = body.get("prompt"' app.py` answers 1 at 5e0380f (`app.py:1984`). The
+  wider `grep -c 'body.get("prompt"' app.py` answers 2: the other hit, `app.py:1711` in
+  `create_schedule`, is a schedule's prompt and stays.
+
+**Test entry.**
+
+1. *A conversion request needs its message id, whatever else the request carries* (changes
+   `test_a_conversion_request_names_its_message_and_the_tool_to_read_it`,
+   `tests/test_keep_every_tag.py:122`). Shows ARCHITECTURE "Mention notifications" as PB3-A1
+   leaves it: "`/api/trigger-agent` in `app.py` needs a non-negative integer `source_msg_id` N and
+   answers 400 without one". Tier: integration, through the HTTP route with the existing
+   `ConversionRequestTests` client; nothing new faked. The 400 loop's tuple (:143) becomes
+   `({}, {"source_msg_id": -1}, {"prompt": "do X"})`, the new case last so a note it queues on a
+   wrong implementation cannot reach the earlier cases. Oracle: the ARCHITECTURE statement. Fails
+   on: the `prompt` field kept, which answers 200 and queues the caller's text as a tagged
+   request.
+
+`test_mcp_instructions.py`'s path removal and the session-turn sentence change no behavior a test
+states: `**TEST:** none`, and the done-line's `just test` confirms `tests/test_mcp_instructions.py`
+still imports and passes.
+
+**Failure first.**
+
+1. Make the test entry's change, and nothing else.
+2. Run `just test`. Expected: the changed test fails in its `prompt='do X'` subtest with
+   `AssertionError: 200 != 400`. The landing check answers 0.
+3. Then make the code edits and apply the pair.
+
+**Done-line**, run once at the package's end:
+
+- `just test` passes;
+- `just devpro check-links ARCHITECTURE.md` reports no broken link;
+- the landing check answers 1;
+- `git grep -n "sys.path\|noqa: E402" -- tests/test_mcp_instructions.py` answers nothing;
+- `git grep -n "mcp read" -- '*.py'` answers nothing;
+- `grep -c 'custom_prompt = body.get("prompt"' app.py` answers 0.

@@ -7,4 +7,7 @@
 | P1 | landed | mechanical | shipped | a6731f3e8fbf79c7a |  |
 | P2 | landed | expert | shipped | a9b61fde32e5a57da |  |
 | P3 | landed | expert | persistent | a6fc2d94d6aebcf82 a5be6b9aa332890ed ab1b3ab3240464eb4 a51d2b82dfb38ee38 |  |
-| PB | dispatchable | expert | persistent |  |  |
+| PB | landed | expert | persistent | a5e7b5325f036dbf6 a9a73e7c1177b452f |  |
+| PB1 | in progress | mechanical | shipped |  |  |
+| PB2 | dispatchable | expert | shipped |  |  |
+| PB3 | dispatchable | mechanical | shipped |  |  |
