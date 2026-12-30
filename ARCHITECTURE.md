@@ -308,7 +308,7 @@ form, although `_parse_name` reads it as `(base, 1)`.
   for a note with a `job_id`. The places, each kept once, become one line from that function,
   typed where the first such note fell among the notes. A note's own `prompt` passes through
   once, with its `raw` flag. Unless the note is raw, the prompt is prefixed with
-  `NOTIFICATION_TAG` and a space where it does not already start with the tag. That is the one
+  `NOTIFICATION_TAG` and a space, whatever it starts with. That is the one
   place a queued prompt gets the tag, whoever queued it: the session engine, the "Design a
   session" request or `/api/trigger-agent`.
 - **Typing:** `_queue_watcher` types a raw prompt as it is. To every other prompt it appends

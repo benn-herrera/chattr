@@ -44,13 +44,13 @@ class NoteTests(unittest.TestCase):
         self.tag(job_id=3)
         self.assertEqual(self.prompts(), ["[agentchattr] mentioned in #mining, #christmas and job 3"])
 
-    def test_written_prompts_are_tagged_once_and_do_not_replace_a_tag_or_each_other(self):
+    def test_written_prompts_are_always_tagged_and_do_not_replace_a_tag_or_each_other(self):
         tag = agents.NOTIFICATION_TAG
         self.tag("plans", prompt="Your turn")
         self.tag("dev")
-        self.tag("news", prompt=f"{tag} Daily summary")
+        self.tag("news", prompt=f"{tag} mentioned in #ops")
         prompts = self.prompts()
-        self.assertEqual([prompts[0], prompts[2]], [f"{tag} Your turn", f"{tag} Daily summary"])
+        self.assertEqual([prompts[0], prompts[2]], [f"{tag} Your turn", f"{tag} {tag} mentioned in #ops"])
         self.assertIn("#dev", prompts[1])
 
     def test_nothing_is_lost_while_the_notes_are_being_read(self):

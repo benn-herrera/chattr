@@ -583,7 +583,7 @@ def _prompts_for(notes: list[dict]) -> list[tuple[str, bool]]:
         custom = note.get("prompt")
         if isinstance(custom, str) and custom.strip():
             text, raw = custom.strip(), note.get("raw") is True
-            if not raw and not text.startswith(NOTIFICATION_TAG):
+            if not raw:
                 text = f"{NOTIFICATION_TAG} {text}"
             prompt = (text, raw)
             if prompt not in prompts:

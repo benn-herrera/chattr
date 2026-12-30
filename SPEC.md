@@ -149,22 +149,22 @@ When messages @mention an agent, its wrapper types one notification line into th
 notification. A channel reads `#<channel>` and a job thread reads `job <id>`. The places come in
 the order they were first mentioned, each named once, separated by `, `, with ` and ` before the
 last: `[agentchattr] mentioned in #chattr-dev`, `[agentchattr] mentioned in #a, #b and job 12`.
-The `[agentchattr]` tag marks the line as an automatic notification, not text the user typed. The
-chat server's MCP instructions tell the agent that text typed into its session starting with
-`[agentchattr]` comes from agentchattr, not the user, and that for a notification line it reads
-each place with `chat_read` and replies where it was addressed. The wrapper appends the agent's
-role, as `ROLE: <role>`, when one is set. It appends the room's active rules, as `RULES: ...`,
-when there are any and they are due. They are due on
+The wrapper appends the agent's role, as `ROLE: <role>`, when one is set. It appends the room's
+active rules, as `RULES: ...`, when there are any and they are due. They are due on
 three occasions:
 - the first notification since the wrapper started;
 - any notification after the active rules have changed since the agent last received them;
 - every Nth notification, where N is the rules refresh interval set in the web UI, and 0 turns
   that periodic resend off.
 
-Every text the wrapper types into an agent's CLI starts with `[agentchattr]`, except a direct
-command. A notification that carries its own prompt text, such as a session turn, a "Design a
-session" request or a job-conversion request, is typed as `[agentchattr] ` followed by that text,
-or as given where the text already starts with `[agentchattr]`, with the role and rules appended
-as above. A job-conversion request begins `[agentchattr] conversion request in #<channel>: `,
-followed by its instruction. A direct command is typed exactly as given, with nothing added
-before or after it.
+Every text the wrapper types into an agent's CLI starts with `[agentchattr] `, except a direct
+command, which is typed as given with nothing added before or after it. The tag marks the text as
+coming from the chat, not from someone at the agent's terminal. A notification that carries its
+own prompt text, such as a session turn, a "Design a session" request or a job-conversion request,
+is typed as the tag followed by that text, with the role and rules appended as above. A
+job-conversion request begins `[agentchattr] conversion request in #<channel>: `, followed by its
+instruction. The chat server's MCP instructions tell the agent two things about tagged text. For a
+notification line, it reads each place with `chat_read` and replies where it was addressed. Any
+other tagged text is a request from the chat, which the agent treats as a message addressed to it,
+and which wins where it asks the agent to do something else with the latest message addressed to
+it, such as proposing it as a job.
