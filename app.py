@@ -22,7 +22,7 @@ from summaries import SummaryStore
 from jobs import JobStore
 from schedules import ScheduleStore, parse_schedule_spec
 from router import Router
-from agents import AgentTrigger
+from agents import AgentTrigger, mention_line
 from registry import RuntimeRegistry
 from session_store import SessionStore, validate_session_template
 from session_engine import SessionEngine
@@ -1985,13 +1985,13 @@ async def trigger_agent_silent(request: Request):
     if not custom_prompt:
         if source_msg_id is not None:
             custom_prompt = (
-                f"use mcp to read #{channel} - you're mentioned, take appropriate action and respond "
+                f"{mention_line([f'#{channel}'])} "
                 f"- conversion request: use chat history to find message #{source_msg_id} "
                 f"and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars."
             )
         else:
             custom_prompt = (
-                f"use mcp to read #{channel} - you're mentioned, take appropriate action and respond "
+                f"{mention_line([f'#{channel}'])} "
                 f"- conversion request: use chat_propose_job to propose a job from the referenced message."
             )
     # Resolve to instances if multi-instance

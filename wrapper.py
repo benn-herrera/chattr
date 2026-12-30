@@ -14,7 +14,7 @@ Cross-platform:
 How it works:
   1. Starts the agent CLI in an interactive terminal.
   2. Watches the queue file in the background for @mentions from the chat room.
-  3. When triggered, injects "use mcp to read #channel - you're mentioned, take appropriate action and respond".
+  3. When triggered, injects "[agentchattr] mentioned in #channel".
   4. The agent picks up the prompt as if the user typed it.
 """
 
@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-from agents import move_notes, take_notes
+from agents import mention_line, move_notes, take_notes
 
 ROOT = Path(__file__).parent
 
@@ -531,14 +531,6 @@ def _notify_recovery(data_dir: Path, agent_name: str):
         pass
 
 
-_IDENTITY_HINT = (
-    " (If this is a multi-instance session, reclaim your previous identity from "
-    "your context window, NOT from the chat history before responding. If you "
-    "didn't have one, tell the user to give you a name by clicking your status "
-    "pill at the top.)"
-)
-
-
 def _fetch_role(server_port: int, agent_name: str) -> str:
     """Fetch this agent's role from the server status endpoint."""
     try:
@@ -594,21 +586,13 @@ def _prompts_for(notes: list[dict]) -> list[tuple[str, bool]]:
                 prompts.append(prompt)
             continue
         job_id = note.get("job_id")
-        place = f"job_id={job_id}" if job_id else f"#{note.get('channel') or 'general'}"
+        place = f"job {job_id}" if job_id else f"#{note.get('channel') or 'general'}"
         if not places:
             read_at = len(prompts)
         if place not in places:
             places.append(place)
-    if len(places) > 1:
-        read = (f"{', '.join(places[:-1])} and {places[-1]} - you're mentioned in each of them, "
-                "take appropriate action and respond in each")
-    elif places and places[0].startswith("job_id="):
-        read = f"{places[0]} - you're mentioned in a job thread, take appropriate action and respond"
-    elif places:
-        read = f"{places[0]} - you're mentioned, take appropriate action and respond"
-    else:
-        return prompts
-    prompts.insert(read_at, (f"use mcp to read {read}", False))
+    if places:
+        prompts.insert(read_at, (mention_line(places), False))
     return prompts
 
 
@@ -618,11 +602,10 @@ def _one_line(text: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", text)
 
 
-def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = False, trigger_flag=None,
+def _queue_watcher(get_identity_fn, inject_fn, *, trigger_flag=None,
                    server_port: int = 8300, agent_name: str = "", get_token_fn=None,
                    refresh_interval: int = 10, start_delay: float = 0):
     """Poll queue file and inject an MCP read task when triggered."""
-    first_mention = True
     last_rules_epoch = 0  # 0 = unknown/cold start — will inject on first trigger
     trigger_count = 0
     time.sleep(start_delay)
@@ -669,9 +652,6 @@ def _queue_watcher(get_identity_fn, inject_fn, *, is_multi_instance: bool = Fals
                             last_rules_epoch = rules_data["epoch"]
                             _report_rule_sync(server_port, current_name, rules_data["epoch"], _token)
 
-                    if first_mention and is_multi_instance:
-                        prompt += _IDENTITY_HINT
-                        first_mention = False
                     inject_fn(_one_line(prompt))
         except Exception:
             pass
@@ -911,7 +891,6 @@ def main():
 
     _watcher_inject_fn = None
     _watcher_thread = None
-    _is_multi_instance = registration.get("slot", 1) > 1
     _trigger_flag = [False]  # shared: queue watcher sets True, activity checker reads
     _refresh_interval = 10  # default; overridden per-trigger by server settings
 
@@ -921,7 +900,7 @@ def main():
         _watcher_thread = threading.Thread(
             target=_queue_watcher,
             args=(get_identity, inject_fn),
-            kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
+            kwargs={"trigger_flag": _trigger_flag,
                     "server_port": server_port, "agent_name": assigned_name,
                     "get_token_fn": get_token, "refresh_interval": _refresh_interval,
                     "start_delay": CLI_START_TIME},
@@ -937,7 +916,7 @@ def main():
                 _watcher_thread = threading.Thread(
                     target=_queue_watcher,
                     args=(get_identity, _watcher_inject_fn),
-                    kwargs={"is_multi_instance": _is_multi_instance, "trigger_flag": _trigger_flag,
+                    kwargs={"trigger_flag": _trigger_flag,
                             "server_port": server_port, "agent_name": assigned_name,
                             "get_token_fn": get_token, "refresh_interval": _refresh_interval},
                     daemon=True,

@@ -286,3 +286,22 @@ form, although `_parse_name` reads it as `(base, 1)`.
 
   Each heartbeat thread calls this function on every 409, so a refused or failed wrapper retries
   on each heartbeat. Neither wrapper's heartbeat thread holds re-registration code of its own.
+
+## Mention notifications
+
+- **One home for the line:** a function in `agents.py` builds the notification line from a list
+  of places, as SPEC.md "Mention notifications" states. The tag and the joining are written
+  there and nowhere else. `wrapper.py` and `app.py` each call it, and both already import
+  `agents`.
+- **Building the prompts:** `_prompts_for` in `wrapper.py` turns the queued notes into the texts
+  to type. Each note without its own `prompt` contributes a place: `#<channel>`, or `job <id>`
+  for a note with a `job_id`. The places, each kept once, become one line from that function,
+  typed where the first such note fell among the notes. A note's own `prompt` passes through as
+  it is, once, with its `raw` flag.
+- **Typing:** `_queue_watcher` types a raw prompt as it is. To every other prompt it appends
+  `ROLE: <role>` when `/api/roles` gives the agent a role, and `RULES:` with the active rules when
+  SPEC.md "Mention notifications" says they are due, by the rules epoch and the server's
+  `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with `_one_line` and types it. It appends nothing else.
+- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, builds the
+  conversion prompt from the line for the place `#<channel>`, then ` - conversion request: ` and
+  the instruction for the request's case.

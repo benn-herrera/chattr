@@ -13,6 +13,12 @@ NOTE_MAX_AGE = 60 * 60
 COMMAND_MAX_AGE = 60  # "//clear" was meant for the session that was open then, not a later one
 
 
+def mention_line(places: list[str]) -> str:
+    """The notification line typed into an agent's CLI for the places ("#dev", "job 3") it was mentioned in."""
+    named = places[0] if len(places) == 1 else f"{', '.join(places[:-1])} and {places[-1]}"
+    return f"[agentchattr] mentioned in {named}"
+
+
 def take_notes(queue_file: Path) -> list[dict]:
     """The notes waiting for an agent, oldest first. Each note is handed out once."""
     taken = queue_file.with_suffix(".taken")  # still there only if a wrapper died while reading it

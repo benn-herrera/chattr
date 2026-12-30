@@ -41,7 +41,7 @@ class DirectCommandTests(RoomTestCase):
 
 
 class WrapperTests(unittest.TestCase):
-    def test_typed_without_role_rules_or_hints_and_without_losing_other_messages(self):
+    def test_watcher_appends_only_role_and_rules_and_keeps_other_messages(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         trigger = AgentTrigger(None, data_dir=tmp.name)
@@ -61,11 +61,13 @@ class WrapperTests(unittest.TestCase):
              patch.object(wrapper, "_fetch_active_rules", return_value={"epoch": 1, "rules": ["Be kind"]}), \
              patch.object(wrapper, "_report_rule_sync"):
             watcher = threading.Thread(target=wrapper._queue_watcher, args=(lambda: ("codex", queue), inject),
-                                       kwargs={"agent_name": "codex", "is_multi_instance": True}, daemon=True)
+                                       kwargs={"agent_name": "codex"}, daemon=True)
             watcher.start()
             self.assertTrue(done.wait(10))
             watcher.join(5)
-        self.assertIn("read #dev", typed[0])
+        self.assertTrue(typed[0].startswith("[agentchattr] mentioned in #dev"), typed[0])
+        self.assertIn("Reviewer", typed[0])
+        self.assertTrue(typed[0].endswith("Be kind"), typed[0])
         self.assertIn("Be kind", typed[0])
         self.assertEqual(typed[1], "/compact")
 

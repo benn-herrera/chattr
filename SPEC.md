@@ -138,3 +138,25 @@ set. The room shows no other text in place of an agent's name.
   The rename applies to the agent's past messages. A rename the server refuses changes nothing,
   and the page says why. The server refuses a rename whose result is empty, is held by another
   agent, belongs to another family, or takes a number another agent of the family holds.
+
+## Mention notifications
+
+When messages @mention an agent, its wrapper types one notification line into the agent's CLI:
+`[agentchattr] mentioned in `, followed by every place the agent was mentioned since its last
+notification. A channel reads `#<channel>` and a job thread reads `job <id>`. The places come in
+the order they were first mentioned, each named once, separated by `, `, with ` and ` before the
+last: `[agentchattr] mentioned in #chattr-dev`, `[agentchattr] mentioned in #a, #b and job 12`.
+The `[agentchattr]` tag marks the line as an automatic notification, not text the user typed. The
+chat server's MCP instructions tell the agent to read with `chat_read` and reply where it was
+addressed. The wrapper appends the agent's role, as `ROLE: <role>`, when one is set. It appends
+the room's active rules, as `RULES: ...`, when there are any and they are due. They are due on
+three occasions:
+- the first notification since the wrapper started;
+- any notification after the active rules have changed since the agent last received them;
+- every Nth notification, where N is the rules refresh interval set in the web UI, and 0 turns
+  that periodic resend off.
+
+A notification that carries its own prompt text, such as a schedule's prompt or a job-conversion
+request, is typed as given, with the role and rules appended as above. A job-conversion request
+begins `[agentchattr] mentioned in #<channel> - conversion request: `, followed by its
+instruction. A direct command is typed exactly as given, with nothing appended.
