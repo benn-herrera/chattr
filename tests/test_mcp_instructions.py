@@ -1,11 +1,8 @@
 """Claude Code keeps only the first 4,096 characters of an MCP server's instructions.
 Anything past that never reaches Claude agents, so the whole text must fit."""
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import mcp_bridge  # noqa: E402
+import mcp_bridge
 
 CLAUDE_CODE_LIMIT = 4096
 

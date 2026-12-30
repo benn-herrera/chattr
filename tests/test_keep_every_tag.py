@@ -140,7 +140,7 @@ class ConversionRequestTests(RoomTestCase):
                 # A short read appends a note after the array; an empty one is a text hint instead.
                 read = json.JSONDecoder().raw_decode(text)[0] if text.startswith("[") else []
                 self.assertIn(msg_id, [m["id"] for m in read], f"{prompts[0]}\n{text}")
-        for extra in ({}, {"source_msg_id": -1}):
+        for extra in ({}, {"source_msg_id": -1}, {"prompt": "do X"}):
             with self.subTest(**extra):
                 response = self.client.post("/api/trigger-agent", json=body | extra)
                 self.assertEqual(response.status_code, 400)

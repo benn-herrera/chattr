@@ -10,4 +10,4 @@
 | PB | landed | expert | persistent | a5e7b5325f036dbf6 a9a73e7c1177b452f |  |
 | PB1 | landed | mechanical | shipped | acb573cdfa08979eb |  |
 | PB2 | landed | expert | shipped | aa04c084255178e5c |  |
-| PB3 | dispatchable | mechanical | shipped |  |  |
+| PB3 | landed | mechanical | shipped | a064af00bdfaab59e |  |
