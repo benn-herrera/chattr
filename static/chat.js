@@ -2464,6 +2464,8 @@ function showToast(message, type = 'info') {
     }, 4000);
 }
 
+Hub.on('rename_error', event => showToast(event.error, 'error'));
+
 // --- Export / Import ---
 
 async function exportHistory() {

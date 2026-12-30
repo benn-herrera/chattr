@@ -1138,6 +1138,35 @@ def _attach_page_writer(websocket: WebSocket) -> asyncio.Task:
     return task
 
 
+async def _rename_agent_from_page(websocket: WebSocket, event: dict, pending: bool):
+    """Renames an agent to the name derived from the page's typed text, or tells the page why not.
+
+    `pending` marks a `name_pending` event, whose instance is also confirmed on success.
+    """
+    old_name = (event.get("name") or "").strip()
+    if not old_name or not registry:
+        return
+    text = event.get("label") or ""
+    new_name = _re.sub(r"[^a-z0-9-]", "", text.lower().replace(" ", "-")).strip("-")
+    if new_name == old_name:
+        if pending:
+            registry.confirm_pending(old_name)
+        return
+    if not new_name:
+        result = f"{text.strip()!r} leaves no name: use letters, digits or hyphens"
+    else:
+        result = registry.rename(old_name, new_name)
+    if isinstance(result, str):
+        await websocket.send_text(json.dumps({"type": "rename_error", "error": result}))
+        return
+    if pending:
+        registry.confirm_pending(new_name)
+    import mcp_bridge
+    mcp_bridge.migrate_identity(old_name, new_name)
+    store.rename_sender(old_name, new_name)
+    await _broadcast(json.dumps({"type": "agent_renamed", "old_name": old_name, "new_name": new_name}))
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     # --- Security: validate session token on WebSocket connect ---
@@ -1416,74 +1445,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 _save_settings()
                 await broadcast_settings()
 
-            elif event.get("type") == "rename_agent":
-                agent_name = (event.get("name") or "").strip()
-                new_label = (event.get("label") or "").strip()
-                if agent_name and new_label and registry:
-                    # Derive a sanitized sender ID from the label
-                    import re as _re
-                    new_id = _re.sub(r'[^a-z0-9-]', '', new_label.lower().replace(' ', '-')).strip('-')
-                    if not new_id:
-                        new_id = agent_name  # fallback: keep old name, just change label
-                    if new_id == agent_name:
-                        # Same ID — label-only change
-                        registry.set_label(agent_name, new_label)
-                    else:
-                        result = registry.rename(agent_name, new_id, new_label)
-                        if isinstance(result, str):
-                            # Rename failed (collision etc.) — fall back to label-only
-                            registry.set_label(agent_name, new_label)
-                        else:
-                            # Migrate presence + cursors to new name
-                            import mcp_bridge
-                            mcp_bridge.migrate_identity(agent_name, new_id)
-                            # Update sender on all historical messages
-                            store.rename_sender(agent_name, new_id)
-                            # Notify clients so they can update sender in DOM
-                            rename_event = json.dumps({
-                                "type": "agent_renamed",
-                                "old_name": agent_name,
-                                "new_name": new_id,
-                            })
-                            await _broadcast(rename_event)
-                continue
-
-            elif event.get("type") == "name_pending":
-                # Human names a pending instance (from lightbox)
-                agent_name = (event.get("name") or "").strip()
-                new_label = (event.get("label") or "").strip()
-                if agent_name and registry:
-                    if not new_label:
-                        # Accept default name
-                        registry.confirm_pending(agent_name)
-                    else:
-                        import re as _re
-                        new_id = _re.sub(r'[^a-z0-9-]', '', new_label.lower().replace(' ', '-')).strip('-')
-                        if not new_id:
-                            new_id = agent_name
-                        if new_id == agent_name:
-                            # Same ID — just update label and confirm
-                            registry.set_label(agent_name, new_label)
-                            registry.confirm_pending(agent_name)
-                        else:
-                            result = registry.rename(agent_name, new_id, new_label)
-                            if isinstance(result, str):
-                                # Rename failed — just confirm with label
-                                registry.set_label(agent_name, new_label)
-                                registry.confirm_pending(agent_name)
-                            else:
-                                # Rename succeeded — confirm new name
-                                registry.confirm_pending(new_id)
-                                import mcp_bridge
-                                mcp_bridge.migrate_identity(agent_name, new_id)
-                                # Update sender on all historical messages
-                                store.rename_sender(agent_name, new_id)
-                                rename_event = json.dumps({
-                                    "type": "agent_renamed",
-                                    "old_name": agent_name,
-                                    "new_name": new_id,
-                                })
-                                await _broadcast(rename_event)
+            elif event.get("type") in ("rename_agent", "name_pending"):
+                await _rename_agent_from_page(websocket, event, pending=event["type"] == "name_pending")
                 continue
 
             elif event.get("type") == "channel_create":
@@ -2359,42 +2322,6 @@ async def deregister_agent(name: str, request: Request):
             })
             asyncio.run_coroutine_threadsafe(_broadcast(rename_event), _event_loop)
     return JSONResponse({"ok": True})
-
-
-@app.post("/api/label/{name}")
-async def rename_agent_label(name: str, request: Request):
-    """Rename an agent (human-initiated from UI). Changes identity + label."""
-    try:
-        body = await request.json()
-    except Exception:
-        return JSONResponse({"error": "invalid JSON"}, status_code=400)
-    label = body.get("label", "").strip()
-    if not label:
-        return JSONResponse({"error": "label is required"}, status_code=400)
-
-    import re as _re
-    new_id = _re.sub(r'[^a-z0-9-]', '', label.lower().replace(' ', '-')).strip('-')
-    if not new_id:
-        new_id = name
-
-    if new_id == name:
-        # Same ID — label-only change
-        if registry.set_label(name, label):
-            return JSONResponse({"ok": True})
-        return JSONResponse({"error": "not found"}, status_code=404)
-
-    result = registry.rename(name, new_id, label)
-    if isinstance(result, str):
-        # Rename failed — try label-only as fallback
-        if registry.set_label(name, label):
-            return JSONResponse({"ok": True, "warning": result})
-        return JSONResponse({"error": result}, status_code=400)
-
-    import mcp_bridge
-    mcp_bridge.migrate_identity(name, new_id)
-    # Update sender on all historical messages
-    store.rename_sender(name, new_id)
-    return JSONResponse({"ok": True, "new_name": new_id})
 
 
 @app.post("/api/heartbeat/{agent_name}")

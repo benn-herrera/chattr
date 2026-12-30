@@ -172,3 +172,20 @@ part.
   header names a host in that set or an IP address literal. `SecurityMiddleware` checks that first,
   on every path, and answers any other HTTP request with a 403; `WebSocketCheck` closes any other
   WebSocket connection with code 1008.
+
+## Renaming from the page
+
+- **Events:** the agent status indicator's popover and the naming modal in `static/chat.js` send
+  `rename_agent`, or `name_pending` for a pending instance, with the typed text in `label`. One
+  function in `app.py` handles both events.
+- **Deriving the name:** that function derives the new name from the text as SPEC.md "Agent
+  identity", Renaming, states, and calls `registry.rename` with the result.
+- **Success:** a rename that succeeds migrates presence and cursors
+  (`mcp_bridge.migrate_identity`), rewrites past messages (`store.rename_sender`) and broadcasts
+  `agent_renamed`. For `name_pending` it also confirms the instance under its new name. A derived
+  name equal to the current one changes nothing, and for `name_pending` confirms the instance.
+- **Refusal:** an empty derived name, or an error string from `registry.rename`, changes nothing:
+  the instance keeps its name and, for `name_pending`, stays pending. The function sends
+  `{"type": "rename_error", "error": <message>}` to the requesting page alone. `static/chat.js`
+  shows a `rename_error` as an error toast through `showToast`, as `static/rules-panel.js` shows
+  `rule_error`.
