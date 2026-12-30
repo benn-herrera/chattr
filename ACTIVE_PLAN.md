@@ -516,6 +516,623 @@ Done-line: `ACTIVE_PLAN_REVIEW.md` exists, and the checkpoint gate passes: `just
 
 ## Post-plan burndown
 
+
+These items are drafted from `ACTIVE_PLAN_REVIEW.md`, one per root-cause group: R1 to R7, with
+R4 and R6 merged into PB4 because both change `WrapperChosenNameTests`, and R5 split into PB5
+(Python and ARCHITECTURE.md) and PB6 (the page). The review's "Not for this plan's burndown"
+list gets no item.
+
+The Kickoff decisions hold for every item: serial runs, no item edits the status table or
+commits, the verification discipline, and the Windows note. In addition:
+
+- **Order:** PB1, PB2, PB3, PB4, PB5, PB6, PB7. PB7 runs last so the README describes the final
+  code.
+- **Line numbers** are as at e0110b4, and a re-run agrees as the Kickoff states.
+- **Contract-document edits** are the as-it-stands/becomes pairs written into each item. Apply
+  each with the editor, verbatim. Edit no file with `sed -i` or `perl -i`. Each pair names a
+  landing line, one line that only its becomes text holds. Its landing check is
+  `grep -c -F '<landing line>' <DOC>`, which answers 0 before the edit and 1 after. The item's
+  failure-first run observes the 0, and its done-line the 1. No runner target checks plan-borne
+  pairs: `just devpro-check-design-deltas-applied` reads a design's pairs only.
+- **Test entries:** these items have no design, so each item states its test entry beside it,
+  in the form `references/design.md` gives a **TEST:** part.
+
 ### PB Post-plan burndown drafting
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.
+### PB1 The MCP instructions explain the notification line
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro-python-coder. Order: first.
+
+SPEC.md "Mention notifications" says "The chat server's MCP instructions tell the agent to read
+with `chat_read` and reply where it was addressed." `_MCP_INSTRUCTIONS` in `mcp_bridge.py`
+(:58-92) carries only the reply half and never names the line. This item makes that sentence
+true as written. No contract document changes.
+
+Scope: `mcp_bridge.py` `_MCP_INSTRUCTIONS`; `tests/test_mcp_instructions.py`.
+
+- In the "CRITICAL: Always respond in chat." paragraph (:69-72), after its first sentence, add
+  this sentence, as written:
+  `A line like "[agentchattr] mentioned in #a, #b and job N" typed into your session is an automatic notification, not the user: chat_read each place it names (job N: chat_read(job_id=N)), then act and reply there.`
+- In the Jobs paragraph (:86), `When triggered with job_id=N, chat_read(job_id=N) returns` becomes
+  `A notification naming job N means job_id=N: chat_read(job_id=N) returns`.
+
+Facts:
+
+- `grep -n 'Always respond in chat\|When triggered with job_id' mcp_bridge.py` answers `69` and
+  `86`.
+- The text is 2868 characters today
+  (`.venv/bin/python -I -c "import sys; sys.path.insert(0, '.'); import mcp_bridge; print(len(mcp_bridge._MCP_INSTRUCTIONS))"`).
+  `tests/test_mcp_instructions.py` holds it to 4096. The two edits add about 227.
+- `agents.mention_line(["#a", "#b", "job N"])` gives `[agentchattr] mentioned in #a, #b and job N`
+  (`agents.py:16`), the example the sentence quotes.
+
+Test entry:
+
+1. *The instructions quote the line the wrapper types* (new, `InstructionsFitTests` in
+   `tests/test_mcp_instructions.py`). Shows SPEC "Mention notifications", "The chat server's
+   MCP instructions tell the agent to read with `chat_read`". Tier: unit, against the
+   instructions text, nothing faked. Oracle: `agents.mention_line(["#a", "#b", "job N"])`, read
+   from the code that builds the line, never copied. The instructions contain that string. Fails
+   on: instructions without the sentence; and a change to the line's format in `agents.py` that
+   leaves the instructions describing the old one. `test_whole_text_fits_what_claude_code_keeps`
+   keeps the cap and does not change. No existing test becomes obsolete.
+
+Failure first: write the test, run `just test`; it fails on `assertIn`, the string absent from
+`_MCP_INSTRUCTIONS`. Then edit the text.
+
+Done-line: `just test` passes.
+
+### PB2 The job-conversion prompt names the tool and needs a message id
+
+Lifetime: shipped. Rating: expert. Agent: devpro-python-coder, with the `static/jobs.js` edit in
+scope. Order: after PB1.
+
+The prompt keeps the approved lead `[agentchattr] mentioned in #<channel> - conversion request: `.
+A wording change to `[agentchattr] conversion request in #<channel>:` would be a separate later
+change, and only once the user approves it.
+
+Scope:
+
+- `app.py` `trigger_agent_silent` (:1973-2006):
+  - given no `prompt`, a request without a positive integer `source_msg_id` (absent, `0`, a
+    non-integer, or a bool) answers 400 with `{"error": "source_msg_id must be a positive integer"}`
+    and queues nothing. The second branch, "propose a job from the referenced message", is
+    deleted;
+  - the remaining prompt's instruction becomes, as written, with N the id, L the number of
+    messages `store.get_since(N - 1, channel=channel)` returns at the request plus 20, and the
+    channel in place of `dev`. Rendered for N = 7 in `#dev` with 23 messages after #6:
+    `find message #7 with chat_read(channel='dev', since_id=6, limit=43) and use chat_propose_job to propose it as a job with title<=80 chars and body<=500 chars.`
+    The 20 keeps message N within the read while up to 20 more messages arrive before the agent
+    reads.
+- `static/jobs.js` `_doConvertToJob` (:1572-1610): it returns before the fetch when `sourceMsgId`
+  is not a positive integer. The `message` it posts becomes
+  `${window.username}: convert message #${sourceMsgId} to a job`. The 800-character copy of the
+  message is no longer built: no prompt types it, and the agent reads the message through
+  `chat_read`. The `message` field stays, because `/api/trigger-agent` requires it and
+  `AgentTrigger.trigger` (`agents.py:81-90`) takes the note's `sender` from it.
+- `static/index.html` (:398): `jobs.js?v=228` becomes `?v=229`, or one above what it holds.
+- `ARCHITECTURE.md` "Mention notifications", bullet "Job conversion": the pair below.
+- `tests/test_keep_every_tag.py` `ConversionRequestTests`: the test entry below.
+
+**As it stands:**
+
+```
+- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, builds the
+  conversion prompt from the line for the place `#<channel>`, then ` - conversion request: ` and
+  the instruction for the request's case.
+```
+
+**Becomes:**
+
+```
+- **Job conversion:** `/api/trigger-agent` in `app.py`, given no `prompt`, needs a positive
+  integer `source_msg_id` N and answers 400 without one. It builds the conversion prompt from the
+  line for the place `#<channel>`, then ` - conversion request: ` and an instruction to find
+  message N with `chat_read(channel='<channel>', since_id=N-1, limit=L)` and propose it with
+  `chat_propose_job`. L is the number of the channel's messages after N-1 at the request, plus
+  20, because `chat_read` returns the newest `limit` messages after `since_id`.
+```
+
+Facts:
+
+- `git grep -n 'trigger-agent\|source_msg_id' -- static '*.py' ':!tests'` answers
+  `app.py:1973`, `:1980`, `:1986`, `:1989`, `static/jobs.js:1596` and `:1603`. No other caller.
+- `static/jobs.js:1577` reads
+  `const sourceMsgId = parseInt(modal.dataset.sourceMsgId || '0', 10) || 0;`. The modal's id
+  comes from `showConvertToJobModal(msgId)` (:1537), which returns early unless a `.message`
+  with that id exists (:1507-1508). So the page always has an id, and only a parse failure
+  sends 0.
+- `chat_read` with `since_id` takes every message above it (`mcp_bridge.py:639`,
+  `msgs = store.get_since(since_id, channel=ch)`; `store.py:209-215`), then keeps the newest
+  `limit` (`mcp_bridge.py:654`, `msgs = msgs[-limit:]`). `limit` defaults to 20 (:566), and
+  nothing caps it. No argument returns the oldest messages first, so only a `limit` at least the
+  count after N-1 reaches message N.
+
+Landing line, in `ARCHITECTURE.md`:
+
+```
+  20, because `chat_read` returns the newest `limit` messages after `since_id`.
+```
+
+Test entry:
+
+1. *A conversion request names its message and the tool to read it* (changes
+   `test_a_job_conversion_request_leads_with_the_tagged_line`, :119). Shows the "Job conversion"
+   bullet above, and SPEC "Mention notifications", "A job-conversion request begins ...". Tier:
+   integration, from the HTTP route to the prompt `_prompts_for` gives, nothing faked, the
+   existing setup unchanged. One `subTest` per body:
+   - `source_msg_id` 7, after the test adds 30 messages to `#dev`, ids 0 to 29: one prompt,
+     starting with `[agentchattr] mentioned in #dev - conversion request: ` and containing
+     `chat_propose_job`. The test reads the `chat_read(...)` call's `since_id` and `limit` from
+     the prompt, calls `mcp_bridge.chat_read(channel="dev", since_id=..., limit=...)` with no
+     sender, and message 7 is among the messages it returns;
+   - no `source_msg_id`, and `source_msg_id` 0: the response is 400 and `take_notes` gives no
+     note.
+
+   Oracle: the request's own id, found by the real `chat_read`. Fails on: the deleted second
+   branch still answering 200 with a prompt naming no message; an instruction naming no tool;
+   and a call without `limit`, whose default 20 drops message 7 behind the 22 after it. The
+   existing `{}` subtest's expectation, a queued prompt, is obsolete and becomes the 400 case.
+
+`static/jobs.js` is unverified by test: no browser script converts a message.
+
+Failure first: change the test, run `just test`. The no-id subtests fail with status 200; the
+id subtest fails finding no `chat_read(` call in the prompt. The pair's landing check answers 0.
+Then make the edits.
+
+Done-line: `just test` passes; `just test-browser` passes; `just devpro check-links ARCHITECTURE.md`
+reports no broken link; the landing check answers 1.
+
+### PB3 Registrations leave chosen-name sleepers' slots alone; chosen names stay protected
+
+Lifetime: shipped. Rating: expert. Agent: devpro-python-coder. Order: after PB2.
+
+SPEC.md "Agent identity", Sleep and recovery, says an agent removed for going silent "gets its
+name back when the wrapper resumes, unless a wrapper launched meanwhile took that name". SPEC
+states the outcome, so it governs. Two registrations break it today, each by taking a sleeper's
+slot without its name, after which `_evict_reclaimable_collisions_locked` evicts the sleeper:
+
+- `register(base, name=...)` takes the lowest slot no live instance holds, so `claude-chattr`
+  evicts a sleeping `claude`;
+- a plain `register(base)` does the same, so a plain launch evicts a sleeping `claude-chattr`.
+
+A slot sets only the colour of a chosen-name instance, so it can take another. ARCHITECTURE.md's
+"or the slot it takes" changes to match.
+
+The protected-names rule, stated once here and in the "Family names" bullet below:
+`is_agent_family` recognises a family's base and its numbered forms, any name beginning with a
+family's base and a hyphen, the name of every live instance and every reclaimable identity, every
+name the registry has assigned since it loaded, and every name it loaded.
+
+Scope:
+
+- `registry.py`:
+  - `register`, slot choice. With `name`, the slot is the lowest that no live instance and no
+    reclaimable identity of the family holds. Without `name`, it is the lowest that no live
+    instance holds and no reclaimable identity of the family holds under a name not of the
+    family's server-assigned form (neither the base nor `base-N`). Naming does not change;
+  - `is_agent_family` (:485-498): the protected-names rule above. "Assigned" covers `register`,
+    `claim`, `rename` and a restore; "loaded" covers the live and reclaimable names
+    `_load_instances` reads;
+- `SPEC.md` "Agent identity", "Chosen names": pair 1;
+- `ARCHITECTURE.md` "Agent names", "Reclaimable identities": pair 2;
+- `tests/test_session_reclaim.py` and `tests/test_chosen_name.py`: the test entry below.
+
+SPEC.md pair 1, **As it stands:**
+
+```
+  through restarts of the agent's CLI under a wrapper launched with `--restart`, and through
+  re-registration when the server no longer recognizes the wrapper's registration.
+```
+
+**Becomes:**
+
+```
+  through restarts of the agent's CLI under a wrapper launched with `--restart`, and through
+  re-registration when the server no longer recognizes the wrapper's registration. That
+  re-registration asks for the name the wrapper was launched with, even after a rename.
+```
+
+Landing line, in `SPEC.md`:
+
+```
+  re-registration asks for the name the wrapper was launched with, even after a rename.
+```
+
+ARCHITECTURE.md pair 2, **As it stands:**
+
+```
+- **Reclaimable identities:** a registration under a chosen name evicts a reclaimable identity
+  holding that name or the slot it takes, as any registration does
+  (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
+  wrapper's next heartbeat gets 409.
+```
+
+**Becomes:**
+
+```
+- **Reclaimable identities:** a registration evicts a reclaimable identity that holds the name it
+  takes, or that holds the slot it takes under a name of the family's server-assigned form
+  (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
+  wrapper's next heartbeat gets 409. No registration takes the slot of a reclaimable identity
+  whose name is not of the server-assigned form, and a registration under a chosen name takes
+  no reclaimable identity's slot at all, so a chosen-name sleeper loses only to its own name.
+- **Family names:** `is_agent_family` recognises a family's base and its numbered forms, any name
+  beginning with a family's base and a hyphen, the name of every live instance and every
+  reclaimable identity, every name the registry has assigned since it loaded, and every name it
+  loaded. A sender, a heartbeat or a deregistration under such a name without the instance's
+  token is refused.
+```
+
+Landing line, in `ARCHITECTURE.md`:
+
+```
+  whose name is not of the server-assigned form, and a registration under a chosen name takes
+```
+
+Facts and reference search:
+
+- `git grep -n 'is_agent_family' -- '*.py'` answers `app.py:2304` (deregister), `:2341`
+  (heartbeat), `mcp_bridge.py:153` (sender resolution), `:214` (`chat_send`), `:725`
+  (`chat_join`) and the definition. Each refuses a recognised name without a token, so each
+  gains the new protection, and none changes. No test calls it directly.
+- `registry.py:160` returns from `_restore_reclaimable_locked` without restoring when a live
+  instance holds the reclaimable's (base, slot). The new slot rules keep a chosen-name sleeper's
+  slot free, so its restore goes through.
+- The sentence SPEC gains states what `wrapper.py`'s `_reregistration` (:491-510) already does:
+  it registers again with the launch `name`.
+
+Test entry:
+
+1. *A chosen name leaves a sleeping agent's slot alone* (new, `SessionReclaimTests`, its
+   fixture). Shows SPEC "Sleep and recovery" and the "Reclaimable identities" bullet. Tier:
+   unit, the registry's slot logic, nothing faked. Steps: plain `register("claude")`, token T;
+   `deregister("claude", reclaimable=True)`; `register("claude", name="claude-chattr")`
+   succeeds. Then `resolve_token(T)` returns an instance named `claude`, and `claude-chattr`'s
+   slot differs from it. Oracle: SPEC, since `claude-chattr` took no other agent's name. Fails
+   on: today's eviction by slot, where `resolve_token(T)` is `None`. It differs from
+   `test_a_fresh_launch_under_a_chosen_name_supersedes_its_reclaimable_holder`, where the
+   reclaimable held the same name.
+2. *A plain launch leaves a chosen-name sleeper's slot alone* (changes
+   `test_custom_name_fresh_register_supersedes_old_token`, :121, whose name and docstring the
+   change makes untrue, so it is renamed to say what it now shows). Shows the same SPEC
+   statement. Same setup: `register("claude")`, `claim("claude", "claude-music")`, deregister
+   `claude-music` reclaimable, then a plain `register("claude")`. New expectation: the fresh
+   instance is named `claude-2`, by SPEC's server-assigned naming for number 2;
+   `resolve_token(old_tok)` returns an instance named `claude-music`; and exactly one active
+   instance holds each of slots 1 and 2, which keeps the test's fresh-wins-by-coordinate
+   invariant. Oracle: SPEC. Fails on: today's eviction by slot, where `resolve_token(old_tok)` is
+   `None` and the fresh instance is `claude`. The old expectations, a fresh `claude` and a dead
+   old token, are obsolete with the requirement.
+3. *A chosen name stays protected while its agent sleeps and after it leaves* (new,
+   `RegisterRouteTests` in `tests/test_chosen_name.py`, which already mounts
+   `app.register_agent` and `app.heartbeat`). Shows the "Family names" bullet. Tier:
+   integration, through `mcp_bridge.chat_send` and the heartbeat route, nothing faked. Register
+   `reviewer` for `claude` through `app.registry.register`, a name outside every family's
+   prefix. One `subTest` per deregistration, `reclaimable=True` and `reclaimable=False`. After
+   each, `chat_send` as `reviewer` with no token answers an error and stores no message from
+   `reviewer`, and a heartbeat POST for `reviewer` with no token answers 403. Oracle: the bullet.
+   Fails on: today's `is_agent_family`, under which both are accepted.
+
+No other existing test changes: every other registration in `tests/test_session_reclaim.py`
+reclaims a server-assigned name, whose slot rule for plain registrations does not change.
+
+Failure first: write tests 1 and 3 and change test 2, then run `just test`. Expected:
+
+- test 1 fails on `resolve_token(T)` being `None`;
+- test 2 fails on the fresh instance named `claude`, not `claude-2`, a plain registration taking
+  the chosen-name sleeper's slot 1; its old token resolves to `None`;
+- test 3 fails in both subtests on `chat_send` answering without an error;
+- both landing checks answer 0.
+
+Then make the change.
+
+Done-line: `just test` passes; `just devpro check-links SPEC.md ARCHITECTURE.md` reports no
+broken link; both landing checks answer 1.
+
+### PB4 The wrapper deregisters on every exit after registering; test 9 without the sleep
+
+Lifetime: shipped. Rating: expert. Agent: devpro-python-coder. Order: after PB3.
+
+`wrapper.py` `main` registers (:706-717), then exits without deregistering at the
+unknown-`mcp_inject` check (:727-730), the proxy-start failure (:750-752) and the
+command-not-on-PATH check (:817-821). SPEC.md "Agent wrapper lifetime" says the wrapper
+deregisters when it stops, and a leaked `--name` registration refuses an immediate relaunch.
+Test 7 relies on the leak. Test 9 sleeps 11 seconds inside `just test` (`tests/test_chosen_name.py:224`).
+
+Scope:
+
+- `wrapper.py` `main`: every exit after a successful launch registration deregisters the agent
+  and stops the proxy where one started, through the deregistration code the `finally` at
+  :1013-1027 holds now, with no second copy of it. The PATH check stays ahead of `run_agent`:
+  the subprocess tests must still never reach it, since `run_agent` runs `tmux kill-session`
+  against the user's tmux server.
+- `ARCHITECTURE.md` "Wrapper lifetime", bullet "Exit is a shutdown": the pair below.
+- `tests/test_chosen_name.py` `WrapperChosenNameTests`: `serve` (:121-124) also mounts
+  `app.deregister_agent` at `/api/deregister/{name}`; tests 7 and 9 as below.
+
+**As it stands:**
+
+```
+- **Exit is a shutdown:** when `run_agent` returns, the `finally` in `main` deregisters the agent
+  through `/api/deregister`, which is not reclaimable, and stops the proxy.
+```
+
+**Becomes:**
+
+```
+- **Exit is a shutdown:** when `run_agent` returns, or `main` exits on any check after the
+  launch registration, `main` deregisters the agent through `/api/deregister`, which is not
+  reclaimable, and stops the proxy where one started. One block in `main` does this for every
+  exit.
+```
+
+Landing line, in `ARCHITECTURE.md`:
+
+```
+  launch registration, `main` deregisters the agent through `/api/deregister`, which is not
+```
+
+Facts:
+
+- `grep -n 'sys.exit' wrapper.py` answers, after the launch registration, `730`, `752` and `821`.
+- `grep -n '@app.post("/api/deregister' app.py` answers `2295`, the route `deregister_agent`.
+- `wrapper.py:717` prints `Registered as: {assigned_name} (slot ...)` before the PATH check.
+
+Test entry:
+
+1. *The wrapper registers under its chosen name and gives it back when it exits* (changes
+   `test_the_wrapper_registers_under_its_chosen_name`, :173). Shows SPEC "Chosen names" and
+   SPEC "Agent wrapper lifetime", "the wrapper deregisters the agent, as it does when stopped".
+   Tier: integration, the delivered script as a subprocess, the class's existing setup. Run
+   `wrapper.py claude --name claude-chattr` twice. Each run's output contains
+   `Registered as: claude-chattr`, and after each the registry holds no instance and no
+   reclaimable identity. Oracle: the requested literal and SPEC. Fails on: today's exit at the
+   PATH check without deregistering, where the registry still holds `claude-chattr` and the
+   second run is refused. It replaces the assertion that the registry holds `claude-chattr`
+   after the run, which pinned the leak. It adds about one second.
+2. *A refused re-registration is retried under the chosen name and reported once* (replaces
+   `test_after_a_409_the_wrapper_takes_its_chosen_name_back_and_reports_a_refusal_once`, :195,
+   renamed to say what it shows). Shows ARCHITECTURE "Wrapper registration", "After a 409",
+   and SPEC "keeps retrying under that name". Tier: unit for the closure's control flow, against
+   the class's real server and registry, with no subprocess and no sleep. Call
+   `wrapper._reregistration(port, "claude", "claude-chattr")` and call the function it returns,
+   with its output captured through `contextlib.redirect_stdout`:
+   - with another holder of `claude-chattr` registered, two calls each return `None`, and the
+     registry's own refusal message, read from `app.registry.register("claude", name="claude-chattr")`,
+     appears in the output once;
+   - after the holder is deregistered, a call returns a registration whose token resolves to
+     `claude-chattr`;
+   - after that one is deregistered and another holder registered, a call returns `None` and the
+     refusal appears a second time.
+
+   Oracle: the registry's refusal message and the requested literal. Fails on: a re-request that
+   leaves the name out, which returns a server-assigned registration; one that prints on every
+   refusal; and one that never clears its memory after a success. It drops the 45-second
+   subprocess and its 11-second sleep.
+
+The heartbeat threads' calls to the function, in `wrapper.py` and in `wrapper_api.py`, are
+unverified by test: neither wrapper runs its heartbeat in this suite.
+
+Failure first: change test 1, run `just test`. Test 1 fails on the registry still holding
+`claude-chattr` after the first run. Test 2 passes on today's code, since it restates existing
+behavior without the sleep. The landing check answers 0. Then edit `wrapper.py`.
+
+Done-line: `just test` passes; `just devpro check-links ARCHITECTURE.md` reports no broken link;
+the landing check answers 1.
+
+### PB5 Boundary checks, stale comments and one family label
+
+Lifetime: shipped. Rating: expert. Agent: devpro-python-coder. Order: after PB4.
+
+Scope, by the review's R5 items 1 to 7, plus item 8:
+
+1. `app.py` `register_agent` (:2250-2265): a `base` or a present `name` that is not a string
+   answers 400 with an `error` field. Today a non-string `name` reaches `_chosen_name_error`
+   (`registry.py:646-647`), whose `fullmatch` raises `TypeError`, and the route answers 500.
+2. `app.py` (:1155): the refusal for an empty derived name reads
+   `f"'{text.strip()}' leaves no name: use letters, digits or hyphens"`, not the `!r` form.
+3. `registry.py`: the comments at :41 (`# old name → new name (for heartbeat redirect)`) and
+   :370 (`# Track rename so wrapper can discover it via heartbeat`), and the `rename` docstring
+   at :408 (`tracks the rename for wrapper sync`), name the rename chain's one reader, sender
+   resolution in `mcp_bridge._resolve_tool_identity` (`mcp_bridge.py:150`), in place of the
+   heartbeat.
+4. `wrapper.py` `_reregistration` (:491-496): its docstring describes the function itself. It
+   returns the function a heartbeat thread calls on every 409, which registers again under
+   `name`.
+5. `tests/test_direct_commands.py`: delete `self.assertIn("Be kind", typed[0])` (:71), which
+   the `endswith("Be kind")` at :70 already covers.
+6. `ARCHITECTURE.md`: the three pairs below, which name `mention_line` and `_reregistration`
+   and rewrap the "Typing" bullet (143 columns at :304).
+7. One family display label: `registry.py` gains a public `family_label(base)`, the family's
+   configured `label` or its base capitalised. `_label` (:624-632) uses it, and `app.py`'s
+   `base_colors` (:1193-1195), which today uses `cfg.get("label", name)`, uses
+   `registry.family_label(name)`, keeping the `if registry` guard the `agent_cfg` line above it
+   has (:1189); without a registry it keeps today's label. The fourth pair below records it.
+8. `app.py`: the comments at :450 (`# OR the 60s crash timeout below.`) and :467
+   (`# Crash timeout: if a wrapper hasn't heartbeated for 60s,`) say 60 seconds; the timeout is
+   `_CRASH_TIMEOUT = 15` (:469). Each comment states 15 seconds or names `_CRASH_TIMEOUT`.
+
+ARCHITECTURE.md pair 1, **As it stands:**
+
+```
+- **One home for the line:** a function in `agents.py` builds the notification line from a list
+```
+
+**Becomes:**
+
+```
+- **One home for the line:** `mention_line` in `agents.py` builds the notification line from a list
+```
+
+Pair 2, **As it stands:**
+
+```
+- **After a 409:** one function in `wrapper.py`, which `wrapper_api.py` imports, handles a 409
+  from the heartbeat for both wrappers. It calls `_register_instance` with the wrapper's
+```
+
+**Becomes:**
+
+```
+- **After a 409:** `_reregistration` in `wrapper.py`, which `wrapper_api.py` imports, returns the
+  function that handles a 409 from the heartbeat for both wrappers. It calls `_register_instance`
+  with the wrapper's
+```
+
+Pair 3, **As it stands:**
+
+```
+  `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with `_one_line` and types it. It appends nothing else.
+```
+
+**Becomes:**
+
+```
+  `refresh_interval`. Only direct commands are queued as raw. It then flattens the text with
+  `_one_line` and types it. It appends nothing else.
+```
+
+Pair 4, **As it stands:**
+
+```
+  - a name equal to the base gets the family's `label` from its `[agents.<base>]` config, or the
+    base capitalised where none is set;
+```
+
+**Becomes:**
+
+```
+  - a name equal to the base gets the family's display name from `family_label`: its `label`
+    from its `[agents.<base>]` config, or the base capitalised where none is set. The page's
+    `base_colors` labels come from `family_label` too;
+```
+
+Facts and reference search:
+
+- `git grep -n '_label(' -- '*.py'` answers `registry.py:461`, `:624` and `:638`. `family_label`
+  is a new name: `git grep -n family_label -- '*.py'` answers nothing today.
+- `grep -n 'base_colors' app.py` answers the `websocket_endpoint` block at :1193-1195.
+- `grep -n '60s' app.py` answers `450` and `467`; `grep -n '_CRASH_TIMEOUT = ' app.py` answers
+  `469:                _CRASH_TIMEOUT = 15`.
+
+Landing lines, all in `ARCHITECTURE.md`, one per pair in order, each a whole line with its
+leading spaces:
+
+```
+- **One home for the line:** `mention_line` in `agents.py` builds the notification line from a list
+  function that handles a 409 from the heartbeat for both wrappers. It calls `_register_instance`
+  `_one_line` and types it. It appends nothing else.
+    `base_colors` labels come from `family_label` too;
+```
+- `RoomTestCase` configures `"agents": {"claude": {}, "codex": {}}`, with no labels
+  (`tests/test_unclear_tags.py:24-25`).
+
+Test entry:
+
+1. *A malformed register body answers 400* (new, `RegisterRouteTests`). Shows SPEC "Agent
+   identity", "Refusal": a name the server cannot grant is refused with its reason. Tier:
+   integration through the route. POST `{"base": "claude", "name": 5}`. Oracle: a refusal, 400
+   with an `error`. The registry is unchanged. Fails on: today's 500, which `TestClient`
+   re-raises as `TypeError`.
+2. *The page's family labels are the registry's* (new, `PageRenameTests`, its WebSocket setup).
+   Shows SPEC "Agent identity", "The display name is the family's `label` ..., or the family's
+   name with its first letter capitalised where none is set". Tier: integration through the
+   page's WebSocket. Read the `base_colors` frame the endpoint sends on connect. Its labels for
+   `claude` and `codex` equal `app.registry.family_label` of each, and `claude`'s equals the
+   `label` `app.registry.get_agent_config()` gives the registered `claude`. Oracle: the
+   registry's display label. Fails on: today's `cfg.get("label", name)`, which reads `claude`
+   where the registry reads `Claude`.
+
+Items 2 to 6 and 8 change no behavior; their test part is none, and the done-line run confirms that
+no existing test breaks.
+
+Failure first: write tests 1 and 2, run `just test`. Test 1 fails with `TypeError` from
+`registry.py`. Test 2 fails on `claude` against `Claude`. The four landing checks answer 0. Then
+make the changes.
+
+Done-line: `just test` passes; `just devpro check-links ARCHITECTURE.md` reports no broken link;
+each landing check answers 1.
+
+### PB6 The rename fields start with the agent's name
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro-web-app-expert. Order: after PB5.
+
+The naming modal and the pill popover pre-fill the display label, so an unedited confirm on a
+family labelled `Gemini CLI` renames the agent `gemini-cli`.
+
+Scope:
+
+- `static/chat.js` `showAgentNameModal` (:1771-1772): `inputEl.value` and `inputEl.placeholder`
+  take `opts.name` in place of `opts.label`.
+- `static/chat.js` `showPillPopover` (:1839): the `.pill-popover-input` `value` takes
+  `escapeHtml(opts.name)` in place of `escapeHtml(opts.label)`.
+- `static/index.html` (:404): `chat.js?v=293` becomes `?v=294`, or one above what it holds.
+- `tests/browser/pill_rename.py` `refused_rename_is_explained`: the test entry below.
+
+Facts: `grep -n 'opts.label' static/chat.js` answers :1771, :1772 and :1839.
+Both functions send `name: opts.name` on confirm (:1786-1788, :1905-1907).
+
+Test entry:
+
+1. *The popover offers the agent's name* (changes `refused_rename_is_explained`). Shows SPEC
+   "Agent identity", "Renaming": the typed text becomes the new name, so the text offered
+   unedited is the current name. Tier: integration through the served page. After the pill
+   click and before the `fill`, `.pill-popover-input` has the value `name`, the name
+   `registered_agent` yields. Oracle: that yielded name. Fails on: today's pre-fill, `Claude`.
+   The pending naming modal is unverified by test: registrations are active at once, so no
+   browser check reaches it.
+
+Failure first: add the assertion, run `just test-browser`; `pill_rename.py` fails on the value
+`Claude`. Then edit `static/chat.js`.
+
+Done-line: `just test-browser` passes.
+
+### PB7 README matches SPEC on names, lifetime and the notification
+
+Lifetime: persistent. Rating: expert. Agent: devpro-tech-writer. Order: last.
+
+Scope: `README.md` alone. The wording is the agent's. Each item states what the README must say,
+following SPEC.md:
+
+- **:179, the `--name` bullet:**
+  - the launchers pass no `--name`: run the wrapper directly, as
+    `python wrapper.py claude --name claude-chattr`, and point to "Starting the server
+    separately";
+  - a chosen name uses lowercase letters, digits and hyphens, and begins and ends with a letter
+    or digit;
+  - the refusal covers the name or numbered form of every configured family (`claude`,
+    `claude-3`, `codex`);
+  - after a wrapper that did not shut down cleanly, the name stays taken until the server
+    notices it is gone (about 15 seconds: `grep -n '_CRASH_TIMEOUT = ' app.py` answers
+    `469:                _CRASH_TIMEOUT = 15`);
+  - `wrapper_api.py` takes `--name` too, as `python wrapper_api.py qwen --name qwen-local`
+    (near :569).
+- **:178:** a relaunched agent takes the lowest free number, so launch order decides which
+  instance gets which name; `--name` gives a stable one.
+- **:183:** typed text is lowercased and spaces become hyphens, and a refused name shows the
+  reason.
+- **:421, and a pointer from :63:** on Mac and Linux, detaching from the tmux session leaves the
+  CLI and the wrapper running, and the wrapper exits when the CLI does, with or without
+  `--restart`; a restart comes after a short pause, under the same name.
+- **:628, the `registry.py` row:** "Runtime agent registry — slot assignment, chosen-name
+  validation, identity claims, renames, display labels", in substance.
+- **:7:** the wrapper types a short notification into the agent's terminal; the server does
+  not inject it.
+- **:128:** add the example `[agentchattr] mentioned in #a, #b and job 12`, and trim the
+  closing sentence to "The agent then reads and replies through its MCP tools."
+
+Failure first: each `git grep` below answers nothing before the edit.
+
+Done-line, each answering at least one line, and `just devpro check-links README.md` reporting no
+broken link:
+
+- `git grep -n -F 'python wrapper.py claude --name' -- README.md` (:179);
+- `git grep -n -F 'begin and end with a letter or digit' -- README.md`, or the agent's wording of
+  that rule, quoted in its report, in place of this pattern (:179);
+- `git grep -n -F 'python wrapper_api.py qwen --name' -- README.md` (near :569);
+- `git grep -n -F '[agentchattr] mentioned in #a, #b and job 12' -- README.md` (:128);
+- `git grep -n -F 'chosen-name validation' -- README.md` (:628).
+
+The edits at :7, :63, :178, :183 and :421 carry no fixed string; the item's report quotes each
+changed line, and the dispatching session reads them at acceptance.
