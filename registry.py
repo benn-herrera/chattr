@@ -40,6 +40,7 @@ class RuntimeRegistry:
         self._instances: dict[str, Instance] = {}   # canonical name → Instance
         self._renames: dict[str, str] = {}           # old name → new name (for heartbeat redirect)
         self._reclaimable: dict[str, Instance] = {}  # name → deregistered Instance, recoverable on reconnect
+        self._known_names: set[str] = set()          # every name assigned since load, or loaded
         self._on_change_cbs: list = []
         self.on_self_rename = None  # callable(old, new, since), see claim()
         self._data_dir = Path(data_dir)
@@ -132,6 +133,7 @@ class RuntimeRegistry:
             for n, d in data.get(section, {}).items():
                 try:
                     self._reclaimable[n] = _inst_from_dict(d)
+                    self._known_names.add(n)
                 except Exception:
                     pass
 
@@ -161,6 +163,7 @@ class RuntimeRegistry:
             return
         self._reclaimable.pop(cand, None)
         self._instances[cand] = inst
+        self._known_names.add(cand)
 
     def _evict_reclaimable_collisions_locked(self):
         """Drop reclaimables that collide with any live instance, by name or (base, slot).
@@ -217,6 +220,7 @@ class RuntimeRegistry:
                     slot1.name = new_s1_name
                     # Color stays the same (slot 1 = base color)
                     self._instances[new_s1_name] = slot1
+                    self._known_names.add(new_s1_name)
                     self._renames[base] = new_s1_name
                     renamed_slot1 = {"old": base, "new": new_s1_name}
 
@@ -229,6 +233,7 @@ class RuntimeRegistry:
             # not block on a manual confirmation step.
             inst = Instance(name=name, base=base, slot=slot, color=color, state="active")
             self._instances[name] = inst
+            self._known_names.add(name)
             # Fresh registration (plus any slot-1 rename above) supersedes reclaimable
             # identities sharing those names/(base, slot) coordinates — including custom
             # aliases that don't match `name`. Enforces fresh-wins by coordinate, not name.
@@ -367,6 +372,7 @@ class RuntimeRegistry:
                         inst.slot = t_slot
                         inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
                     self._instances[target_name] = inst
+                    self._known_names.add(target_name)
                     # Track rename so wrapper can discover it via heartbeat
                     self._renames[old_name] = target_name
                     plain = self._parse_name(old_name)[0] == inst.base
@@ -430,6 +436,7 @@ class RuntimeRegistry:
                     inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
 
                 self._instances[new_name] = inst
+                self._known_names.add(new_name)
                 self._renames[old_name] = new_name
                 result = self._inst_dict(inst)
 
@@ -483,12 +490,18 @@ class RuntimeRegistry:
             return dict(self._bases[base]) if base in self._bases else None
 
     def is_agent_family(self, name: str) -> bool:
-        """Check if a name belongs to any agent family (base, slot, or custom alias)."""
+        """Whether `name` is an agent's, so only that agent's token may act as it.
+
+        True for a family's base and numbered forms, any '<family>-' name, a live or
+        reclaimable instance's name, and any name assigned since load or loaded.
+        """
         with self._lock:
             # Check registered instance first (handles custom names like 'claude-music')
             inst = self._instances.get(name)
             if inst:
                 return inst.base in self._bases
+            if name in self._known_names:  # holds every reclaimable name too
+                return True
             # Fall back to name parsing for slot names like 'claude-2'
             base, _ = self._parse_name(name)
             if base in self._bases:

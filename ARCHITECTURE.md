@@ -252,6 +252,11 @@ form, although `_parse_name` reads it as `(base, 1)`.
   holding that name or the slot it takes, as any registration does
   (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
   wrapper's next heartbeat gets 409.
+- **Family names:** `is_agent_family` recognises a family's base and its numbered forms, any name
+  beginning with a family's base and a hyphen, the name of every live instance and every
+  reclaimable identity, every name the registry has assigned since it loaded, and every name it
+  loaded. A sender, a heartbeat or a deregistration under such a name without the instance's
+  token is refused.
 - **Heartbeat:** `POST /api/heartbeat/{agent_name}` with a token the registry resolves answers
   `{"ok": true, "name": <that instance's name>}`. The token's instance is the authority: the
   handler follows no rename chain and does no family lookup, so a stale `renames.json` entry

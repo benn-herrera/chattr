@@ -77,6 +77,28 @@ class SessionReclaimTests(unittest.TestCase):
         self.assertIsNone(self.reg.resolve_token(old_tok),
                           "old token must stay stale once the name is freshly re-registered")
         self.assertIsNotNone(self.reg.resolve_token(new_tok))
+        # The evicted wrapper's plain re-registration takes the next server-assigned name.
+        self.assertEqual(self.reg.register("codex")["name"], "codex-2")
+        self.assertEqual(self.reg.resolve_token(new_tok)["name"], "codex-1")
+
+        with self.subTest("a chosen-name launch took the plain sleeper's number"):
+            sleeper_tok = self.reg.register("claude")["token"]
+            self.reg.deregister("claude", reclaimable=True)
+            chosen = self.reg.register("claude", name="claude-chattr")
+            self.assertEqual(self.reg.register("claude")["name"], "claude-2")
+            self.assertEqual(self.reg.get_instance("claude-chattr"),
+                             {k: v for k, v in chosen.items() if k != "token"})
+            self.assertIsNone(self.reg.resolve_token(sleeper_tok))
+
+    def test_a_chosen_name_sleeper_whose_number_was_taken_gets_its_name_back_by_asking(self):
+        tok = self.reg.register("claude", name="claude-chattr")["token"]
+        self.reg.deregister("claude-chattr", reclaimable=True)
+        fresh = self.reg.register("claude")
+        self.assertEqual((fresh["name"], fresh["slot"]), ("claude", 1))
+        self.assertIsNone(self.reg.resolve_token(tok))
+        again = self.reg.register("claude", name="claude-chattr")
+        self.assertEqual(again["name"], "claude-chattr")
+        self.assertEqual(sorted(self.reg.get_all_names()), ["claude-1", "claude-chattr"])
 
     def test_claim_recovers_reclaimable_identity(self):
         """chat_claim(sender='claude') after deregister recovers the identity."""

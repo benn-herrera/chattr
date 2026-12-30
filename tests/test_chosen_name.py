@@ -90,6 +90,16 @@ class RegisterRouteTests(RoomTestCase):
                                 headers={"Authorization": f"Bearer {agent['token']}"})
         self.assertEqual(beat.json().get("name"), "claude-chattr")
 
+    def test_a_chosen_name_stays_protected_while_its_agent_sleeps_and_after_it_leaves(self):
+        for reclaimable in (True, False):
+            with self.subTest(reclaimable=reclaimable):
+                app.registry.register("claude", name="reviewer")
+                app.registry.deregister("reviewer", reclaimable=reclaimable)
+                answer = mcp_bridge.chat_send(sender="reviewer", message="impostor", channel="dev")
+                self.assertTrue(answer.startswith("Error"), answer)
+                self.assertEqual([m for m in app.store.get_recent(50) if m["sender"] == "reviewer"], [])
+                self.assertEqual(self.client.post("/api/heartbeat/reviewer").status_code, 403)
+
 
 class WrapperChosenNameTests(unittest.TestCase):
     """The delivered wrapper scripts, run as a person runs them, against the real register route.

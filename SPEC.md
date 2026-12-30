@@ -117,7 +117,8 @@ set. The room shows no other text in place of an agent's name.
   rename it. It keeps the name for the wrapper's whole run, unless a person renames it from its
   status indicator or the agent renames itself through its chat tools (`chat_claim`). That holds
   through restarts of the agent's CLI under a wrapper launched with `--restart`, and through
-  re-registration when the server no longer recognizes the wrapper's registration.
+  re-registration when the server no longer recognizes the wrapper's registration. That
+  re-registration asks for the name the wrapper was launched with, even after a rename.
 - **What a chosen name may be:** lowercase letters `a` to `z`, digits and hyphens, beginning and
   ending with a letter or digit, with nothing else in the whole name. It may not have the
   server-assigned form for any family: neither a family's name nor a family's name followed by a
@@ -129,9 +130,11 @@ set. The room shows no other text in place of an agent's name.
   refused until then. A wrapper refused its chosen name on re-registration prints why and keeps
   retrying under that name.
 - **Sleep and recovery:** an agent the server removed because its wrapper went silent, as when
-  the machine sleeps, gets its name back when the wrapper resumes, unless a wrapper launched
-  meanwhile took that name. The newly launched wrapper then keeps the name, and the resumed one
-  is refused as above.
+  the machine sleeps, gets its name back when the wrapper resumes. If a wrapper launched
+  meanwhile took that name or the number the agent held, the resumed wrapper registers again. One
+  launched with `--name` asks for its chosen name again and keeps it, under the lowest free
+  number, unless a running agent now holds that name, in which case it is refused as above. One
+  launched without `--name` gets a server-assigned name, as any newly started agent does.
 - **Renaming:** a person renames an agent from its status indicator. The typed text becomes the
   agent's new name after four changes: it is lowercased, spaces become hyphens, every character
   other than a letter, digit or hyphen is dropped, and leading and trailing hyphens are removed.
