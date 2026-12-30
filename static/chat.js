@@ -345,8 +345,9 @@ function init() {
         if (e.matches) closeOtherPanels(null);
     });
 
-    // Capture phase: a hidden control stays a hit target, so the first tap on one reveals its
-    // item and every later click handler, the control's and the item's, is kept from firing.
+    // Capture phase: a hidden control stays a hit target (except .msg-actions in the phone
+    // layout, which mobile.css makes inert), so the first tap on one reveals its item and
+    // every later click handler, the control's and the item's, is kept from firing.
     const hoverNoneQuery = window.matchMedia('(hover: none)');
     document.addEventListener('click', (e) => {
         if (!hoverNoneQuery.matches) return;

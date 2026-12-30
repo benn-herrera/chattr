@@ -185,8 +185,28 @@ select {
     min-width: 44px;
 }
 
+/* Out of the row's flow at the message's bottom left, away from .convert-job-pill at the
+   bubble's right end. While hidden it takes no tap, which reaches the message and reveals it. */
 .msg-actions {
     flex-direction: row;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    pointer-events: none;
+}
+
+.message:hover .msg-actions,
+.message.touch-revealed .msg-actions {
+    pointer-events: auto;
+}
+
+.message.touch-revealed .chat-bubble {
+    padding-bottom: 44px;
+}
+
+/* Another sender's bubble starts after the avatar, so a short one widens to clear the pill. */
+.message.touch-revealed:not(.self) .chat-bubble {
+    width: 100%;
 }
 
 .msg-actions button {

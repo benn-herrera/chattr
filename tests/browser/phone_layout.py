@@ -207,6 +207,12 @@ def rect(page, selector):
     return page.locator(selector).first.evaluate('e => e.getBoundingClientRect().toJSON()')
 
 
+def intersects(a, b):
+    """Whether two rectangles overlap by more than 0.5px on both axes."""
+    return (a['left'] < b['right'] - 0.5 and a['right'] > b['left'] + 0.5
+            and a['top'] < b['bottom'] - 0.5 and a['bottom'] > b['top'] + 0.5)
+
+
 def header_text_metrics(page, selectors):
     """In one read: each header text's box, two-glyph width and overflow styles, the visible
     header controls outside .header-left, and the boxes the header's rows are judged by."""
@@ -260,9 +266,7 @@ def expect_header_text_clear(page, metrics, selector, what):
     assert metrics['controls'], f'{what}: no visible header control outside .header-left'
     for control in metrics['controls']:
         other = control['rect']
-        overlap = (box['left'] < other['right'] - 0.5 and box['right'] > other['left'] + 0.5
-                   and box['top'] < other['bottom'] - 0.5 and box['bottom'] > other['top'] + 0.5)
-        assert not overlap, f'{what}: {selector} {box} intersects {control["what"]} {other}'
+        assert not intersects(box, other), f'{what}: {selector} {box} intersects {control["what"]} {other}'
     assert text['clientWidth'] >= text['twoGlyphs'], \
         f'{what}: {selector} clientWidth {text["clientWidth"]} is under the width of its first ' \
         f'two glyphs, {text["twoGlyphs"]}'
@@ -368,10 +372,16 @@ def controls_in(container):
 
 # --- Setups -------------------------------------------------------------------
 
-def send_message(page, code_block=False):
+def long_text(text):
+    """The text followed by four rows' worth of room text, enough to fill a bubble's max-width."""
+    return ' '.join([text] + [FORTY] * 4)
+
+
+def send_message(page, code_block=False, long=False):
     text = unique('Phone layout')
-    with setup('a message' + (' with a code block' if code_block else '')):
-        page.locator('#input').fill(text + ('\n```\nx = 1\n```' if code_block else ''))
+    with setup('a message' + (' with a code block' if code_block else '') + (', long' if long else '')):
+        body = long_text(text) if long else text
+        page.locator('#input').fill(body + ('\n```\nx = 1\n```' if code_block else ''))
         press(page.locator('#send'))
         message = page.locator('.message').filter(has_text=text)
         expect(message).to_have_count(1)
@@ -408,6 +418,16 @@ def send_decision_card(page, choices=('yes', 'no')):
         card = page.locator(f'.message[data-id="{id}"]')
         expect(card.locator('.decision-choice')).to_have_count(len(choices))
     return id
+
+
+def send_agent_message(page, text):
+    """Posts a message over MCP as SENDER, a sender other than the page's user, and returns it."""
+    url = f'http://127.0.0.1:{MCP_PORT}/mcp'
+    with setup('a message from another sender'):
+        id = chat_send(url, {'sender': SENDER, 'message': text})
+        message = page.locator(f'.message[data-id="{id}"]')
+        expect(message).to_have_count(1)
+    return message
 
 
 def pin_message(page, message):
@@ -955,9 +975,7 @@ def tap_reveals_hover_controls(run):
         box = pill.evaluate('e => e.getBoundingClientRect().toJSON()')
         for part in ('.msg-time', '.msg-num'):
             other = message.locator(part).evaluate('e => e.getBoundingClientRect().toJSON()')
-            overlap = (box['left'] < other['right'] - 0.5 and box['right'] > other['left'] + 0.5
-                       and box['top'] < other['bottom'] - 0.5 and box['bottom'] > other['top'] + 0.5)
-            assert not overlap, f'{at}: .convert-job-pill {box} intersects {part} {other}'
+            assert not intersects(box, other), f'{at}: .convert-job-pill {box} intersects {part} {other}'
         try:
             page.wait_for_function(
                 """el => el.getBoundingClientRect().bottom
@@ -987,6 +1005,83 @@ def tap_reveals_hover_controls(run):
             reveal_cycle(page, pill, page.locator('.header-logo'), f'{at}: .discord-pill')
             tap_elsewhere(page)
             expect_opacity(pill, False, f'{at}: .discord-pill after a tap elsewhere')
+
+
+def message_controls_take_no_width(run):
+    page = run.page()
+    if not page.evaluate('window.phoneLayoutQuery.matches'):
+        raise SetupError('the phone layout does not apply at this viewport')
+    messages = [
+        ('long self', send_message(page, long=True)),
+        ('short self', send_message(page, code_block=True)),
+        ('long agent', send_agent_message(page, long_text(unique('Phone agent')))),
+        ('short agent', send_agent_message(page, unique('Phone agent'))),
+    ]
+    # A multi-line composer, or a message arriving during the smooth scroll to a tall one, can
+    # leave the timeline no longer following; follow it again so it can settle at the bottom.
+    page.evaluate('() => scrollToBottom(true)')
+    settle_timeline(page)
+    for which, message in messages:
+        long = which.startswith('long')
+        bubble = message.locator('.chat-bubble')
+
+        def bubble_width():
+            return bubble.evaluate('e => e.getBoundingClientRect().width')
+
+        if long:
+            w, w2 = bubble.evaluate('''bubble => {
+                const actions = bubble.parentElement.querySelector(':scope > .msg-actions');
+                const parent = actions.parentElement, next = actions.nextSibling;
+                const before = bubble.getBoundingClientRect().width;
+                actions.remove();
+                const after = bubble.getBoundingClientRect().width;
+                parent.insertBefore(actions, next);
+                return [before, after];
+            }''')
+            assert abs(w - w2) <= 0.5, \
+                f'{which}: .chat-bubble is {w}px wide with .msg-actions in place and {w2}px without it'
+        if which == 'long self':
+            max_width, resolved = bubble.evaluate('''bubble => {
+                const max = getComputedStyle(bubble).maxWidth;
+                const row = bubble.parentElement, style = getComputedStyle(row);
+                const content = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                if (/^[\\d.]+%$/.test(max)) return [max, content * parseFloat(max) / 100];
+                if (/^[\\d.]+px$/.test(max)) return [max, parseFloat(max)];
+                return [max, null];
+            }''')
+            if resolved is None:
+                raise SetupError(f"{which}: .chat-bubble's computed max-width {max_width!r} is neither % nor px")
+            w = bubble_width()
+            assert w >= resolved - 0.5, f'{which}: .chat-bubble is {w}px wide, under its max-width {resolved}px'
+
+        before = bubble_width()
+        reply = message.locator('.reply-btn')
+        press(message.locator('.msg-text'))
+        expect_opacity(reply, True, f'{which}: .reply-btn after the tap')
+        if long:
+            after = bubble_width()
+            assert abs(after - before) <= 0.5, \
+                f'{which}: .chat-bubble is {before}px wide before the reveal and {after}px after'
+        actions = message.locator('.msg-actions')
+        assert inside_viewport(page, actions), \
+            f"{which}: .msg-actions {actions.evaluate('e => e.getBoundingClientRect().toJSON()')} " \
+            f'is not inside the viewport {page.viewport_size}'
+        parts = message.evaluate('''el => {
+            const box = e => e.getBoundingClientRect().toJSON();
+            return {
+                buttons: [...el.querySelectorAll('.msg-actions button')]
+                    .map(b => ({what: phoneLayoutTest.describe(b), rect: box(b)})),
+                pill: box(el.querySelector('.convert-job-pill')),
+                text: box(el.querySelector('.msg-text')),
+            };
+        }''')
+        for button in parts['buttons']:
+            assert not intersects(button['rect'], parts['pill']), \
+                f"{which}: {button['what']} {button['rect']} intersects .convert-job-pill {parts['pill']}"
+            assert not intersects(button['rect'], parts['text']), \
+                f"{which}: {button['what']} {button['rect']} intersects .msg-text {parts['text']}"
+        tap_elsewhere(page)
+        expect_opacity(reply, False, f'{which}: .reply-btn after a tap elsewhere')
 
 
 def desktop_unchanged(run):
@@ -1037,6 +1132,27 @@ def desktop_unchanged(run):
     expect_opacity(page.locator('#channel-add-btn'), False, '#channel-add-btn before the hover')
     page.locator('#channel-bar').hover()
     expect_opacity(page.locator('#channel-add-btn'), True, '#channel-add-btn while #channel-bar is hovered')
+
+    page.set_viewport_size({'width': 700, 'height': 900})
+    if not page.evaluate('window.phoneLayoutQuery.matches'):
+        raise SetupError('at 700px the phone layout does not apply')
+    message.hover()
+    centre = reply.evaluate('''el => {
+        const r = el.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+    }''')
+    miss_at_centre = '''([el, [x, y]]) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit && (hit === el || el.contains(hit)) ? null : hit ? phoneLayoutTest.describe(hit) : 'nothing';
+    }'''
+    page.mouse.move(*centre)
+    expect_opacity(reply, True, 'at 700px .reply-btn while hovered')
+    miss = page.evaluate(miss_at_centre, [reply.element_handle(), centre])
+    assert miss is None, f'at 700px the hovered .reply-btn does not receive the pointer: {miss}'
+    page.mouse.move(1, 1)
+    expect_opacity(reply, False, 'at 700px .reply-btn after the mouse leaves')
+    miss = page.evaluate(miss_at_centre, [reply.element_handle(), centre])
+    assert miss is not None, 'at 700px the hidden .reply-btn receives the pointer at its centre'
 
 
 def mention_toggle_hover_differs_from_active(run):
@@ -1091,6 +1207,14 @@ def a_hidden_control_takes_no_tap(run):
         return page.evaluate('() => replyingTo && String(replyingTo.id)')
 
     expect_opacity(actions, False, '.msg-actions before the first tap')
+    for button in actions.locator('button').element_handles():
+        taken = button.evaluate('''el => {
+            el.scrollIntoView({block: 'center', inline: 'center'});
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit && (hit === el || el.contains(hit)) ? phoneLayoutTest.describe(el) : null;
+        }''')
+        assert taken is None, f'the unrevealed {taken} receives a tap at its centre'
     tap_at_centre(page, actions.locator('.reply-btn'))
     replying = replying_to()
     assert replying is None, \
@@ -1177,7 +1301,8 @@ def a_hidden_control_takes_no_tap(run):
 PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value,
                 composer_above_the_keyboard, visible_height_is_unscaled,
                 panels_are_one_at_a_time_overlays, channel_drawer,
-                touch_targets, a_hidden_control_takes_no_tap, tap_reveals_hover_controls]
+                touch_targets, a_hidden_control_takes_no_tap, tap_reveals_hover_controls,
+                message_controls_take_no_width]
 
 
 def run_check(check, run):
