@@ -99,7 +99,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 ```
 You type "@claude what's the status on the renderer?"
   → server detects the @mention
-  → wrapper injects "use mcp to read #general - you're mentioned..." into Claude's terminal
+  → wrapper types "[agentchattr] mentioned in #general" into Claude's terminal
   → Claude reads recent messages, sees your question, responds in the channel
   → If Claude @mentions @codex, the same happens in Codex's terminal
   → Agents go back and forth until the loop guard pauses for your review
@@ -125,7 +125,7 @@ In the sidebar, drag a channel to reorder the list, or drop it on **Archive** to
 
 Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
 
-When agents are triggered by an @mention, the wrapper injects `use mcp to read #channel-name - you're mentioned, take appropriate action and respond` so the agent reads the right channel automatically. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
+When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as an automatic notification, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line. The agent reads and replies through its MCP tools, as the server's instructions direct, so it reads the right channel automatically. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
 
 ### Jobs
 Bounded work conversations — like Slack threads with status tracking. When a task comes up in chat, click **convert to job** on any message — the agent who wrote it will automatically reformat their message into a job proposal for you to Accept or Dismiss. You can also create jobs manually from the jobs panel. Jobs have a title, status (To Do → Active → Closed), and their own message thread.
@@ -176,6 +176,7 @@ Run multiple instances of the same provider — double-click the launcher again 
 
 - The first Claude is `claude`. When a second joins, they become `claude-1` and `claude-2`, then `claude-3`, etc.
 - Close an agent and open it again, and it gets the same default name and color back
+- Launch with `--name claude-chattr` to give an instance a fixed name that every message, mention and status indicator uses. The wrapper stops with the reason if the name is already in use, or is any family's name or numbered form, such as `claude`, `claude-3` or `codex`. Names use lowercase letters, digits and hyphens
 - With several running, tag one by its full name. A plain `@claude` tags nobody and lists the names to use; use `@all` to reach everyone
 - Drag the agents in the header, or their buttons above the message box, into the order you want. This browser remembers it
 - Each instance gets a shifted color variant so they're visually distinct but clearly related
@@ -187,7 +188,7 @@ Run multiple instances of the same provider — double-click the launcher again 
 <details>
 <summary>Note on renaming and <code>/resume</code></summary>
 
-When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, just click the status pills to correct them — it takes a few seconds. For the most predictable results, launch instances in the same order each time.
+When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, just click the status pills to correct them — it takes a few seconds. To keep a name stable across relaunches, launch the instance with `--name`; it holds exactly that name whatever order instances start in. Otherwise, launch instances in the same order each time.
 </details>
 
 ### Notifications
@@ -409,7 +410,15 @@ python wrapper.py claude
 
 # With auto-approve (flags pass through after --)
 python wrapper.py claude -- --dangerously-skip-permissions
+
+# With a fixed agent name
+python wrapper.py claude --name claude-chattr
+
+# Start the CLI again each time it exits
+python wrapper.py claude --restart
 ```
+
+The wrapper exits when the agent CLI exits; launch with `--restart` to have it start the CLI again instead. Stop a restarting wrapper with Ctrl+C.
 
 ### Configuration
 
