@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import agents  # noqa: E402
 import mcp_bridge  # noqa: E402
 
 CLAUDE_CODE_LIMIT = 4096
@@ -13,6 +14,9 @@ CLAUDE_CODE_LIMIT = 4096
 class InstructionsFitTests(unittest.TestCase):
     def test_whole_text_fits_what_claude_code_keeps(self):
         self.assertLessEqual(len(mcp_bridge._MCP_INSTRUCTIONS), CLAUDE_CODE_LIMIT)
+
+    def test_quotes_the_line_the_wrapper_types(self):
+        self.assertIn(agents.mention_line(["#a", "#b", "job N"]), mcp_bridge._MCP_INSTRUCTIONS)
 
     def test_still_covers_every_tool_it_explains(self):
         text = mcp_bridge._MCP_INSTRUCTIONS
