@@ -649,7 +649,7 @@ def main():
 
     parser = argparse.ArgumentParser(description="Agent wrapper with chat auto-trigger")
     parser.add_argument("agent", choices=agent_names, help=f"Agent to wrap ({', '.join(agent_names)})")
-    parser.add_argument("--no-restart", action="store_true", help="Do not restart on exit")
+    parser.add_argument("--restart", action="store_true", help="Restart the CLI each time it exits")
     parser.add_argument("--label", type=str, default=None, help="Custom display label")
     # Per-project isolation flags (must match the server's flags so wrappers
     # launched separately connect to the right instance). Values are consumed
@@ -960,7 +960,7 @@ def main():
         env=env,
         queue_file=queue_file,
         agent=agent,
-        no_restart=args.no_restart,
+        restart=args.restart,
         start_watcher=start_watcher,
         strip_env=list(strip_vars),
         pid_holder=_agent_pid,

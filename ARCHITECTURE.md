@@ -189,3 +189,16 @@ part.
   `{"type": "rename_error", "error": <message>}` to the requesting page alone. `static/chat.js`
   shows a `rename_error` as an error toast through `showToast`, as `static/rules-panel.js` shows
   `rule_error`.
+
+## Wrapper lifetime
+
+- **Flag:** the parser in `main` of `wrapper.py` takes `--restart`, a switch that defaults to
+  false. `main` passes `restart=args.restart` to `run_agent`.
+- **The loop:** `run_agent` in `wrapper_unix.py` and in `wrapper_windows.py` takes `restart`. When
+  the CLI exits, it returns unless `restart` is true. On Unix the CLI has exited when
+  `attach-session` has returned and the tmux session no longer exists. With `restart` true it
+  prints that the agent exited, sleeps 3 seconds and starts the CLI again. On Unix, a detach,
+  where `attach-session` returns while the session still exists, waits for the session to end and
+  then returns whatever `restart` is. Ctrl+C returns.
+- **Exit is a shutdown:** when `run_agent` returns, the `finally` in `main` deregisters the agent
+  through `/api/deregister`, which is not reclaimable, and stops the proxy.

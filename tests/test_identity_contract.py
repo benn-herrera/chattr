@@ -352,42 +352,82 @@ class WrapperLaunchTests(unittest.TestCase):
 
 class WrapperUnixLifecycleTests(unittest.TestCase):
     def test_detach_keeps_wrapper_alive_until_tmux_session_ends(self):
-        commands = []
-        sleep_calls = []
-        has_session_states = iter([0, 0, 1])
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                commands = []
+                sleep_calls = []
+                has_session_states = iter([0, 0, 1])
 
-        def fake_run(args, **kwargs):
-            commands.append(args)
-            if args[:2] == ["tmux", "has-session"]:
-                return SimpleNamespace(returncode=next(has_session_states))
-            return SimpleNamespace(returncode=0, stdout=b"")
+                def fake_run(args, **kwargs):
+                    commands.append(args)
+                    if args[:2] == ["tmux", "has-session"]:
+                        return SimpleNamespace(returncode=next(has_session_states))
+                    return SimpleNamespace(returncode=0, stdout=b"")
 
-        with (
-            mock.patch.object(wrapper_unix, "_check_tmux"),
-            mock.patch.object(wrapper_unix.subprocess, "run", side_effect=fake_run),
-            mock.patch.object(
-                wrapper_unix.time,
-                "sleep",
-                side_effect=lambda seconds: sleep_calls.append(seconds),
-            ),
-        ):
-            wrapper_unix.run_agent(
-                command="claude",
-                extra_args=["--debug"],
-                cwd=".",
-                env={},
-                queue_file=Path("queue.jsonl"),
-                agent="claude",
-                no_restart=False,
-                start_watcher=lambda inject_fn: None,
-                session_name="agentchattr-claude-1",
-            )
+                with (
+                    mock.patch.object(wrapper_unix, "_check_tmux"),
+                    mock.patch.object(wrapper_unix.subprocess, "run", side_effect=fake_run),
+                    mock.patch.object(
+                        wrapper_unix.time,
+                        "sleep",
+                        side_effect=lambda seconds: sleep_calls.append(seconds),
+                    ),
+                ):
+                    wrapper_unix.run_agent(
+                        command="claude",
+                        extra_args=["--debug"],
+                        cwd=".",
+                        env={},
+                        queue_file=Path("queue.jsonl"),
+                        agent="claude",
+                        restart=restart,
+                        start_watcher=lambda inject_fn: None,
+                        session_name="agentchattr-claude-1",
+                    )
 
-        has_session_checks = [
-            args for args in commands if args[:2] == ["tmux", "has-session"]
-        ]
-        self.assertEqual(len(has_session_checks), 3)
-        self.assertEqual(sleep_calls, [1])
+                has_session_checks = [
+                    args for args in commands if args[:2] == ["tmux", "has-session"]
+                ]
+                self.assertEqual(len(has_session_checks), 3)
+                self.assertEqual(sleep_calls, [1])
+
+    def test_restart_flag_controls_whether_the_cli_is_started_again(self):
+        for restart, expected_sessions in ((False, 1), (True, 2)):
+            with self.subTest(restart=restart):
+                commands = []
+                sleep_calls = []
+
+                def fake_run(args, **kwargs):
+                    commands.append(args)
+                    if args[:2] == ["tmux", "has-session"]:
+                        return SimpleNamespace(returncode=1)
+                    return SimpleNamespace(returncode=0, stdout=b"")
+
+                def fake_sleep(seconds):
+                    sleep_calls.append(seconds)
+                    if len(sleep_calls) >= (2 if restart else 1):
+                        raise KeyboardInterrupt
+
+                with (
+                    mock.patch.object(wrapper_unix, "_check_tmux"),
+                    mock.patch.object(wrapper_unix.subprocess, "run", side_effect=fake_run),
+                    mock.patch.object(wrapper_unix.time, "sleep", side_effect=fake_sleep),
+                ):
+                    wrapper_unix.run_agent(
+                        command="claude",
+                        extra_args=[],
+                        cwd=".",
+                        env={},
+                        queue_file=Path("queue.jsonl"),
+                        agent="claude",
+                        restart=restart,
+                        start_watcher=lambda inject_fn: None,
+                        session_name="agentchattr-claude-1",
+                    )
+
+                new_sessions = [a for a in commands if a[:2] == ["tmux", "new-session"]]
+                self.assertEqual(len(new_sessions), expected_sessions)
+                self.assertEqual(3 in sleep_calls, restart)
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows-only wrapper compatibility test")
@@ -398,7 +438,12 @@ class WrapperWindowsCompatibilityTests(unittest.TestCase):
         fake_proc.returncode = 0
         fake_proc.wait.return_value = 0
 
-        with mock.patch.object(wrapper_windows.subprocess, "Popen", return_value=fake_proc):
+        with (
+            mock.patch.object(
+                wrapper_windows.subprocess, "Popen", return_value=fake_proc
+            ) as popen,
+            mock.patch.object(wrapper_windows.time, "sleep", side_effect=KeyboardInterrupt),
+        ):
             wrapper_windows.run_agent(
                 command="codex",
                 extra_args=[],
@@ -406,10 +451,12 @@ class WrapperWindowsCompatibilityTests(unittest.TestCase):
                 env={},
                 queue_file=Path("queue.jsonl"),
                 agent="codex",
-                no_restart=True,
+                restart=False,
                 start_watcher=lambda inject_fn: None,
                 session_name=None,
             )
+
+        popen.assert_called_once()
 
 
 class ProxyHeaderForwardingTests(unittest.TestCase):

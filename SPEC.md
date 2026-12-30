@@ -75,3 +75,12 @@ the host name the client used to reach the server, as in the URL a browser opens
 accepts a request addressed to `localhost`, to any IP address, to the resulting host or to a name
 listed in `server.allowed_hosts` in `config.toml`. It refuses a request addressed to any other
 name: an HTTP request gets a 403 response.
+
+## Agent wrapper lifetime
+
+`wrapper.py` runs one agent CLI. When the CLI exits, the wrapper deregisters the agent, as it does
+when stopped, and exits too. Launched with `--restart`, it instead starts the CLI again after a
+short pause, under the same agent name, each time the CLI exits, until the person stops the
+wrapper with Ctrl+C. On Mac and Linux, detaching from the agent's tmux session leaves the CLI
+running; the wrapper then runs until the CLI exits and exits with it, with or without
+`--restart`. `wrapper_api.py` runs no CLI.

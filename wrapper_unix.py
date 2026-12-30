@@ -197,7 +197,7 @@ def run_agent(
     env,
     queue_file,
     agent,
-    no_restart,
+    restart,
     start_watcher,
     strip_env=None,
     pid_holder=None,
@@ -272,7 +272,7 @@ def run_agent(
                 break
 
             # Session gone — agent exited
-            if no_restart:
+            if not restart:
                 break
 
             print(f"\n  {agent.capitalize()} exited.")
