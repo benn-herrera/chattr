@@ -691,42 +691,56 @@ Then make the edits.
 Done-line: `just test` passes; `just test-browser` passes; `just devpro check-links ARCHITECTURE.md`
 reports no broken link; the landing check answers 1.
 
-### PB3 Registrations leave chosen-name sleepers' slots alone; chosen names stay protected
+### PB3 SPEC states how sleepers come back; chosen names stay protected
 
 Lifetime: shipped. Rating: expert. Agent: devpro-python-coder. Order: after PB2.
 
-SPEC.md "Agent identity", Sleep and recovery, says an agent removed for going silent "gets its
-name back when the wrapper resumes, unless a wrapper launched meanwhile took that name". SPEC
-states the outcome, so it governs. Two registrations break it today, each by taking a sleeper's
-slot without its name, after which `_evict_reclaimable_collisions_locked` evicts the sleeper:
-
-- `register(base, name=...)` takes the lowest slot no live instance holds, so `claude-chattr`
-  evicts a sleeping `claude`;
-- a plain `register(base)` does the same, so a plain launch evicts a sleeping `claude-chattr`.
-
-A slot sets only the colour of a chosen-name instance, so it can take another. ARCHITECTURE.md's
-"or the slot it takes" changes to match.
-
-The protected-names rule, stated once here and in the "Family names" bullet below:
-`is_agent_family` recognises a family's base and its numbered forms, any name beginning with a
-family's base and a hyphen, the name of every live instance and every reclaimable identity, every
-name the registry has assigned since it loaded, and every name it loaded.
+`ACTIVE_PLAN_REVIEW.md` R3's first bullet, a chosen name evicting a sleeping agent by slot, is
+resolved by amending SPEC.md "Sleep and recovery" (pair 1), not by changing slot choice.
+SPEC.md "Numbers" gives every starting agent "the lowest number no running agent of the family
+holds", and a sleeper is not running, so a launch may take a sleeper's number. Server-assigned
+names follow their numbers, and a chosen-name wrapper asks for its chosen name again when it
+re-registers. Slot choice in `register`, and ARCHITECTURE.md "Agent names", "Registration" and
+"Reclaimable identities", do not change.
 
 Scope:
 
-- `registry.py`:
-  - `register`, slot choice. With `name`, the slot is the lowest that no live instance and no
-    reclaimable identity of the family holds. Without `name`, it is the lowest that no live
-    instance holds and no reclaimable identity of the family holds under a name not of the
-    family's server-assigned form (neither the base nor `base-N`). Naming does not change;
-  - `is_agent_family` (:485-498): the protected-names rule above. "Assigned" covers `register`,
-    `claim`, `rename` and a restore; "loaded" covers the live and reclaimable names
-    `_load_instances` reads;
-- `SPEC.md` "Agent identity", "Chosen names": pair 1;
-- `ARCHITECTURE.md` "Agent names", "Reclaimable identities": pair 2;
+- `registry.py`: `is_agent_family` (:485-498) recognises the names pair 3's "Family names"
+  bullet states. For it, `register`, `claim`, `rename`, the reclaim restore
+  (`_restore_reclaimable_locked`) and `_load_instances` record each name they assign or load.
+  Slot choice and every other registry behavior do not change.
+- `SPEC.md` "Agent identity": pair 1 ("Sleep and recovery") and pair 2 ("Chosen names").
+- `ARCHITECTURE.md` "Agent names": pair 3, a new "Family names" bullet after "Reclaimable
+  identities".
 - `tests/test_session_reclaim.py` and `tests/test_chosen_name.py`: the test entry below.
 
 SPEC.md pair 1, **As it stands:**
+
+```
+- **Sleep and recovery:** an agent the server removed because its wrapper went silent, as when
+  the machine sleeps, gets its name back when the wrapper resumes, unless a wrapper launched
+  meanwhile took that name. The newly launched wrapper then keeps the name, and the resumed one
+  is refused as above.
+```
+
+**Becomes:**
+
+```
+- **Sleep and recovery:** an agent the server removed because its wrapper went silent, as when
+  the machine sleeps, gets its name back when the wrapper resumes. If a wrapper launched
+  meanwhile took that name or the number the agent held, the resumed wrapper registers again. One
+  launched with `--name` asks for its chosen name again and keeps it, under the lowest free
+  number, unless a running agent now holds that name, in which case it is refused as above. One
+  launched without `--name` gets a server-assigned name, as any newly started agent does.
+```
+
+Landing line, in `SPEC.md`:
+
+```
+  meanwhile took that name or the number the agent held, the resumed wrapper registers again. One
+```
+
+SPEC.md pair 2, **As it stands:**
 
 ```
   through restarts of the agent's CLI under a wrapper launched with `--restart`, and through
@@ -747,24 +761,16 @@ Landing line, in `SPEC.md`:
   re-registration asks for the name the wrapper was launched with, even after a rename.
 ```
 
-ARCHITECTURE.md pair 2, **As it stands:**
+ARCHITECTURE.md pair 3, **As it stands:**
 
 ```
-- **Reclaimable identities:** a registration under a chosen name evicts a reclaimable identity
-  holding that name or the slot it takes, as any registration does
-  (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
   wrapper's next heartbeat gets 409.
 ```
 
 **Becomes:**
 
 ```
-- **Reclaimable identities:** a registration evicts a reclaimable identity that holds the name it
-  takes, or that holds the slot it takes under a name of the family's server-assigned form
-  (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
-  wrapper's next heartbeat gets 409. No registration takes the slot of a reclaimable identity
-  whose name is not of the server-assigned form, and a registration under a chosen name takes
-  no reclaimable identity's slot at all, so a chosen-name sleeper loses only to its own name.
+  wrapper's next heartbeat gets 409.
 - **Family names:** `is_agent_family` recognises a family's base and its numbered forms, any name
   beginning with a family's base and a hyphen, the name of every live instance and every
   reclaimable identity, every name the registry has assigned since it loaded, and every name it
@@ -772,10 +778,13 @@ ARCHITECTURE.md pair 2, **As it stands:**
   token is refused.
 ```
 
+The passage is the last line of the "Reclaimable identities" bullet;
+`grep -c -F "  wrapper's next heartbeat gets 409." ARCHITECTURE.md` answers 1.
+
 Landing line, in `ARCHITECTURE.md`:
 
 ```
-  whose name is not of the server-assigned form, and a registration under a chosen name takes
+- **Family names:** `is_agent_family` recognises a family's base and its numbered forms, any name
 ```
 
 Facts and reference search:
@@ -784,59 +793,67 @@ Facts and reference search:
   (heartbeat), `mcp_bridge.py:153` (sender resolution), `:214` (`chat_send`), `:725`
   (`chat_join`) and the definition. Each refuses a recognised name without a token, so each
   gains the new protection, and none changes. No test calls it directly.
-- `registry.py:160` returns from `_restore_reclaimable_locked` without restoring when a live
-  instance holds the reclaimable's (base, slot). The new slot rules keep a chosen-name sleeper's
-  slot free, so its restore goes through.
-- The sentence SPEC gains states what `wrapper.py`'s `_reregistration` (:491-510) already does:
-  it registers again with the launch `name`.
+- Pair 1 states what the code does now. `register` takes the lowest slot no live instance holds
+  (ARCHITECTURE.md "Agent names", "Registration") and evicts a reclaimable identity on that slot
+  (`_evict_reclaimable_collisions_locked`, `registry.py:165-182`). The evicted wrapper's next
+  heartbeat gets 409, and `_reregistration` (`wrapper.py:491-510`) registers again with the
+  launch `name`, which pair 2 states.
+- Existing coverage: `test_custom_name_fresh_register_supersedes_old_token` (:121) shows a plain
+  launch evicting a chosen-name sleeper by its number, but reaches the chosen name through
+  `claim`, and does not re-register. `test_fresh_registration_supersedes_reclaimable` (:68) shows
+  a plain launch taking a plain sleeper's name and number, and does not re-register. No test
+  shows either sleeper coming back.
 
 Test entry:
 
-1. *A chosen name leaves a sleeping agent's slot alone* (new, `SessionReclaimTests`, its
-   fixture). Shows SPEC "Sleep and recovery" and the "Reclaimable identities" bullet. Tier:
-   unit, the registry's slot logic, nothing faked. Steps: plain `register("claude")`, token T;
-   `deregister("claude", reclaimable=True)`; `register("claude", name="claude-chattr")`
-   succeeds. Then `resolve_token(T)` returns an instance named `claude`, and `claude-chattr`'s
-   slot differs from it. Oracle: SPEC, since `claude-chattr` took no other agent's name. Fails
-   on: today's eviction by slot, where `resolve_token(T)` is `None`. It differs from
-   `test_a_fresh_launch_under_a_chosen_name_supersedes_its_reclaimable_holder`, where the
-   reclaimable held the same name.
-2. *A plain launch leaves a chosen-name sleeper's slot alone* (changes
-   `test_custom_name_fresh_register_supersedes_old_token`, :121, whose name and docstring the
-   change makes untrue, so it is renamed to say what it now shows). Shows the same SPEC
-   statement. Same setup: `register("claude")`, `claim("claude", "claude-music")`, deregister
-   `claude-music` reclaimable, then a plain `register("claude")`. New expectation: the fresh
-   instance is named `claude-2`, by SPEC's server-assigned naming for number 2;
-   `resolve_token(old_tok)` returns an instance named `claude-music`; and exactly one active
-   instance holds each of slots 1 and 2, which keeps the test's fresh-wins-by-coordinate
-   invariant. Oracle: SPEC. Fails on: today's eviction by slot, where `resolve_token(old_tok)` is
-   `None` and the fresh instance is `claude`. The old expectations, a fresh `claude` and a dead
-   old token, are obsolete with the requirement.
+1. *A chosen-name sleeper whose number was taken gets its name back by asking* (new,
+   `SessionReclaimTests`, its fixture). Shows pair 1's chosen-name sentence. Tier: unit, the
+   registry's naming across eviction and re-registration, nothing faked. Steps:
+   `register("claude", name="claude-chattr")`, token T; `deregister("claude-chattr",
+   reclaimable=True)`; a plain `register("claude")` is named `claude` and takes number 1, and
+   `resolve_token(T)` is `None`; then `register("claude", name="claude-chattr")`, as the
+   resumed wrapper's re-registration, succeeds under `claude-chattr`. After it,
+   `get_all_names()` is `claude-1` and `claude-chattr`, by the slot-1 rename. Oracle: SPEC pair 1
+   and "Server-assigned names". Fails on: a registration that refuses a name whose reclaimable
+   holder was evicted; a re-registration answered with a server-assigned name; and a
+   `register(name=...)` that skips the slot-1 rename. It adds to `test_custom_name_fresh_register_supersedes_old_token`, which stops at the
+   eviction and reaches the name through `claim`.
+2. *A plain sleeper whose number was taken comes back under the lowest free number* (changes
+   `test_fresh_registration_supersedes_reclaimable`, :68, which already reaches the eviction).
+   Shows pair 1's last sentence. After its existing assertions, the evicted wrapper's plain
+   re-registration, `register("codex")`, is named `codex-2`, and the agent that took its name is
+   now `codex-1`. Oracle: SPEC "Server-assigned names". Fails on: a re-registration that revives
+   the old identity beside the new holder. Its existing assertions stay.
+
+   It gains a `subTest` for the review's own case, a plain sleeper whose number a chosen-name
+   launch took: `register("claude")`, token T; `deregister("claude", reclaimable=True)`;
+   `register("claude", name="claude-chattr")`; then a plain `register("claude")`, the sleeper's
+   re-registration, is named `claude-2`, `claude-chattr` is unchanged, and `resolve_token(T)` is
+   `None`. Oracle: the SPEC "Server-assigned names" example of a plain wrapper started beside a
+   chosen-name agent holding number 1. It passes on today's code.
 3. *A chosen name stays protected while its agent sleeps and after it leaves* (new,
    `RegisterRouteTests` in `tests/test_chosen_name.py`, which already mounts
    `app.register_agent` and `app.heartbeat`). Shows the "Family names" bullet. Tier:
    integration, through `mcp_bridge.chat_send` and the heartbeat route, nothing faked. Register
    `reviewer` for `claude` through `app.registry.register`, a name outside every family's
-   prefix. One `subTest` per deregistration, `reclaimable=True` and `reclaimable=False`. After
-   each, `chat_send` as `reviewer` with no token answers an error and stores no message from
+   prefix. One `subTest` per deregistration, `reclaimable=True` and `reclaimable=False`; each
+   subtest registers `reviewer` afresh, then deregisters it. After each, `chat_send` as `reviewer` with no token answers an error and stores no message from
    `reviewer`, and a heartbeat POST for `reviewer` with no token answers 403. Oracle: the bullet.
    Fails on: today's `is_agent_family`, under which both are accepted.
 
-No other existing test changes: every other registration in `tests/test_session_reclaim.py`
-reclaims a server-assigned name, whose slot rule for plain registrations does not change.
+No other existing test changes.
 
-Failure first: write tests 1 and 3 and change test 2, then run `just test`. Expected:
+Failure first: write tests 1 and 3 and extend test 2, then run `just test`. Expected:
 
-- test 1 fails on `resolve_token(T)` being `None`;
-- test 2 fails on the fresh instance named `claude`, not `claude-2`, a plain registration taking
-  the chosen-name sleeper's slot 1; its old token resolves to `None`;
+- tests 1 and 2 pass on today's code: they pin, as SPEC pair 1 now states, behavior the code
+  already has;
 - test 3 fails in both subtests on `chat_send` answering without an error;
-- both landing checks answer 0.
+- the three landing checks answer 0.
 
 Then make the change.
 
 Done-line: `just test` passes; `just devpro check-links SPEC.md ARCHITECTURE.md` reports no
-broken link; both landing checks answer 1.
+broken link; the three landing checks answer 1.
 
 ### PB4 The wrapper deregisters on every exit after registering; test 9 without the sleep
 
