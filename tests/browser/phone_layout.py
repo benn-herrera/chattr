@@ -507,7 +507,7 @@ def set_channel_setting(page, mode):
 def registered_agent(page, url):
     """Registers a `claude` instance for the block, yielding its name and token, and deregisters it."""
     registered = page.request.post(
-        f'{url}/api/register', data={'base': 'claude', 'label': None},
+        f'{url}/api/register', data={'base': 'claude'},
         headers={'Content-Type': 'application/json'})
     if registered.status != 200:
         raise SetupError(f'/api/register returned {registered.status}: {registered.text()}')

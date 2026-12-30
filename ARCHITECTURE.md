@@ -202,3 +202,87 @@ part.
   then returns whatever `restart` is. Ctrl+C returns.
 - **Exit is a shutdown:** when `run_agent` returns, the `finally` in `main` deregisters the agent
   through `/api/deregister`, which is not reclaimable, and stops the proxy.
+
+## Agent names
+
+`RuntimeRegistry` in `registry.py` holds every live agent instance and is the one place a name is
+assigned or changed. `app.py` exposes it to wrappers and to the page. An instance's slot is the
+number SPEC.md "Agent identity", Numbers, gives it. Below, the numbered form of a family's base
+`base` is `base-N`, which `_parse_name` reads as `(base, N)`. The bare `base` is not of that
+form, although `_parse_name` reads it as `(base, 1)`.
+
+- **Display label:** an instance stores no label. Every registry output carries a `label`: the
+  dicts `get_all`, `get_instance`, `get_instances_for` and `get_agent_config` return, and those
+  `register`, `claim` and `rename` return. One function computes it, from the instance's base and
+  name, when the output is built, giving the display SPEC.md "Agent identity" states:
+  - a name equal to the base gets the family's `label` from its `[agents.<base>]` config, or the
+    base capitalised where none is set;
+  - a name of the numbered form `base-N` gets that label, a space and N, as `Claude 1` for
+    `claude-1`;
+  - any other name gets the name itself.
+
+  `registry.json` persists no label, and a `label` key in an older file is ignored on load. No
+  method or endpoint sets a label.
+- **Registration:** `register(base, name=None)` returns the instance dict with its token, `None`
+  for an unknown base, or an error string when it refuses `name`.
+  - Without `name`, it assigns the lowest slot no live instance of the family holds, named `base`
+    for slot 1 and `base-N` otherwise. It renames a live instance named `base` to `base-1` when
+    the new slot is 2 or more.
+  - With `name`, it takes the same lowest free slot, which sets only the colour, and names the
+    instance `name`. The rename of a live `base` to `base-1` applies as it does without `name`.
+
+  `POST /api/register` takes `{"base": ..., "name": ...}`, `name` optional. It passes both to
+  `register` and answers a refusal with status 400 and `{"error": <the registry's message>}`.
+- **Chosen-name rules:** `register` refuses a `name` that breaks the character rule SPEC.md
+  "Agent identity" states under "What a chosen name may be", matched against the whole string, so
+  a trailing newline breaks it. It also refuses a `name` equal to any family's base or of any
+  family's numbered form `base-N`. It then applies the target-name check that `claim` and
+  `rename` also apply. That check refuses three kinds of name:
+  - a name a live instance other than the one being named holds;
+  - a name `_conflicts_with_other_family` reports;
+  - a name of the instance's own family's numbered form whose slot another live instance holds.
+
+  The check is one method that `register`, `claim` and `rename` all call; none of them repeats it
+  inline. Each refusal's message names the refused name and the rule it breaks.
+- **Family renumbering leaves chosen names alone:** the slot-1 rename in `register` moves only an
+  instance named exactly `base`. The rename-back in `deregister` moves only a lone survivor whose
+  name is `base` or of the numbered form `base-N`. The chosen-name rules keep a chosen name out
+  of both, so neither moves it.
+- **Reclaimable identities:** a registration under a chosen name evicts a reclaimable identity
+  holding that name or the slot it takes, as any registration does
+  (`_evict_reclaimable_collisions_locked`). The evicted token then fails `resolve_token`, and its
+  wrapper's next heartbeat gets 409.
+- **Heartbeat:** `POST /api/heartbeat/{agent_name}` with a token the registry resolves answers
+  `{"ok": true, "name": <that instance's name>}`. The token's instance is the authority: the
+  handler follows no rename chain and does no family lookup, so a stale `renames.json` entry
+  cannot point a wrapper at another agent's name. A wrapper still learns of a rename made from the
+  page or by `chat_claim`, because the renamed instance keeps its token. Without a token, for a
+  name outside every agent family, the handler answers with the path's name.
+
+## Wrapper registration
+
+- **Flag:** the parsers in `main` of `wrapper.py` and `wrapper_api.py` take `--name`, default
+  none.
+- **One registration call:** `_register_instance(server_port, base, name=None)` in `wrapper.py`,
+  which `wrapper_api.py` imports, posts `{"base": ..., "name": ...}` to `/api/register`, leaving
+  `name` out when it is none. When the server answers 400 with an `error` field, it raises
+  `RegistrationRefused`, defined in `wrapper.py`, carrying that message. Other failures raise as
+  they do from `urllib`.
+- **At launch:** each wrapper registers once, before it starts the agent, passing `args.name`. On
+  `RegistrationRefused` it prints the server's message and a line saying that a wrapper which
+  exited without deregistering keeps its name until its heartbeat lapses. It then exits with
+  status 1 without starting the agent and without a second registration. Under `--restart`,
+  `run_agent` in `wrapper_unix.py` and `wrapper_windows.py` relaunches the CLI under the identity
+  registered at launch and does not register again.
+- **After a 409:** one function in `wrapper.py`, which `wrapper_api.py` imports, handles a 409
+  from the heartbeat for both wrappers. It calls `_register_instance` with the wrapper's
+  `args.name`, so a chosen name is requested again and never replaced by a server-assigned one.
+  - On success it returns the new registration, which the calling heartbeat thread applies to
+    its identity.
+  - On `RegistrationRefused` it returns none. It prints the server's message only when that
+    message differs from the refusal it printed last; the next successful registration clears
+    that memory.
+  - Any other failure it lets propagate to the heartbeat thread, which swallows it.
+
+  Each heartbeat thread calls this function on every 409, so a refused or failed wrapper retries
+  on each heartbeat. Neither wrapper's heartbeat thread holds re-registration code of its own.

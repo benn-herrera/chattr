@@ -446,18 +446,69 @@ def _build_provider_launch(
     return launch_args, launch_env, inject_env, settings_path
 
 
-def _register_instance(server_port: int, base: str, label: str | None = None) -> dict:
+class RegistrationRefused(Exception):
+    """The server refused a registration; the message is the server's reason."""
+
+
+def _register_instance(server_port: int, base: str, name: str | None = None) -> dict:
+    """Register an instance of `base`, under exactly `name` when given.
+
+    Raises RegistrationRefused when the server answers 400 with an error.
+    """
+    import urllib.error
     import urllib.request
 
-    reg_body = json.dumps({"base": base, "label": label}).encode()
+    body = {"base": base}
+    if name is not None:
+        body["name"] = name
     reg_req = urllib.request.Request(
         f"http://127.0.0.1:{server_port}/api/register",
         method="POST",
-        data=reg_body,
+        data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(reg_req, timeout=5) as reg_resp:
-        return json.loads(reg_resp.read())
+    try:
+        with urllib.request.urlopen(reg_req, timeout=5) as reg_resp:
+            return json.loads(reg_resp.read())
+    except urllib.error.HTTPError as exc:
+        if exc.code == 400:
+            try:
+                error = json.loads(exc.read()).get("error")
+            except (ValueError, AttributeError):
+                error = None
+            if error:
+                raise RegistrationRefused(error) from exc
+        raise
+
+
+def _refuse_launch(refusal: RegistrationRefused):
+    """Report a refused launch registration and exit without starting the agent."""
+    print(f"  Registration refused: {refusal}")
+    print("  A wrapper that exited without deregistering keeps its name until its heartbeat lapses.")
+    sys.exit(1)
+
+
+def _reregistration(server_port: int, base: str, name: str | None):
+    """The function a heartbeat thread calls on every 409: register again under `name`.
+
+    It returns the new registration, or None when the server refuses it, printing
+    a refusal only when it differs from the last one printed. Other failures raise.
+    """
+    last_refusal = None
+
+    def reregister() -> dict | None:
+        nonlocal last_refusal
+        try:
+            registration = _register_instance(server_port, base, name)
+        except RegistrationRefused as refusal:
+            if str(refusal) != last_refusal:
+                last_refusal = str(refusal)
+                print(f"  Registration refused: {refusal}")
+            return None
+        last_refusal = None
+        return registration
+
+    return reregister
 
 
 def _auth_headers(token: str, *, include_json: bool = False) -> dict[str, str]:
@@ -650,7 +701,7 @@ def main():
     parser = argparse.ArgumentParser(description="Agent wrapper with chat auto-trigger")
     parser.add_argument("agent", choices=agent_names, help=f"Agent to wrap ({', '.join(agent_names)})")
     parser.add_argument("--restart", action="store_true", help="Restart the CLI each time it exits")
-    parser.add_argument("--label", type=str, default=None, help="Custom display label")
+    parser.add_argument("--name", type=str, default=None, help="Run the agent under exactly this name")
     # Per-project isolation flags (must match the server's flags so wrappers
     # launched separately connect to the right instance). Values are consumed
     # by apply_cli_overrides() above; listing here so --help shows them.
@@ -673,7 +724,9 @@ def main():
     mcp_cfg = config.get("mcp", {})
 
     try:
-        registration = _register_instance(server_port, agent, args.label)
+        registration = _register_instance(server_port, agent, args.name)
+    except RegistrationRefused as refusal:
+        _refuse_launch(refusal)
     except Exception as exc:
         print(f"  Registration failed ({exc}).")
         print("  Wrapper cannot continue without a registered identity.")
@@ -818,6 +871,8 @@ def main():
     print(f"  @{assigned_name} mentions auto-inject MCP reads")
     print(f"  Starting {command} in {cwd}...\n")
 
+    reregister = _reregistration(server_port, agent, args.name)
+
     def _heartbeat():
         while True:
             current_name, _ = get_identity()
@@ -838,9 +893,10 @@ def main():
             except urllib.error.HTTPError as exc:
                 if exc.code == 409:
                     try:
-                        replacement = _register_instance(server_port, agent, args.label)
-                        set_runtime_identity(replacement["name"], replacement["token"])
-                        _notify_recovery(data_dir, replacement["name"])
+                        replacement = reregister()
+                        if replacement:
+                            set_runtime_identity(replacement["name"], replacement["token"])
+                            _notify_recovery(data_dir, replacement["name"])
                     except Exception:
                         pass
                 time.sleep(5)

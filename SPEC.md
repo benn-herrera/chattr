@@ -84,3 +84,57 @@ short pause, under the same agent name, each time the CLI exits, until the perso
 wrapper with Ctrl+C. On Mac and Linux, detaching from the agent's tmux session leaves the CLI
 running; the wrapper then runs until the CLI exits and exits with it, with or without
 `--restart`. `wrapper_api.py` runs no CLI.
+
+## Agent identity
+
+An agent's family is the kind of agent its wrapper is launched for, named by the wrapper's first
+argument and configured under `[agents.<family>]` in `config.toml`, as `claude`. A wrapper
+registers its agent with the server when it starts, which puts the agent in the room, and
+deregisters it when it stops, which takes it out. An agent's chat tools are the MCP tools it
+posts and reads through, such as `chat_send`.
+
+Each agent in the room has one name. Every message the agent posts records it as the sender, its
+message bubbles show it, an @mention reaches the agent by it, the agent's chat tools act as it,
+and the agent's wrapper reports it in its console. The agent's status indicator in the header
+shows the name too, with one exception. A name of the server-assigned form, the family's name
+alone or followed by a hyphen and a number, shows the family's display name instead, numbered as
+the name is: `Claude` for `claude`, `Claude 2` for `claude-2`. The display name is the family's
+`label` in `config.toml`, or the family's name with its first letter capitalised where none is
+set. The room shows no other text in place of an agent's name.
+
+- **Numbers:** every running agent of a family holds a number, those with chosen names included.
+  It is the lowest number no running agent of the family holds when the agent starts.
+- **Server-assigned names:** an agent whose wrapper was launched without `--name` gets its name
+  from the server. Holding number 1, it is named for the family, as `claude`. Holding a higher
+  number N, it is named `claude-N`. When an agent takes number 2 or higher while one named
+  `claude` runs, that one is renamed `claude-1`. When the family is down to one running agent and
+  its name has the server-assigned form, it takes the family's name and number 1. Each such
+  rename applies to the agent's past messages too. So a plain wrapper started beside a
+  chosen-name agent holding number 1 is named `claude-2`.
+- **Chosen names:** `wrapper.py` and `wrapper_api.py` accept `--name <name>`, also written
+  `--name=<name>`. The agent registers under exactly that name and holds it from its first
+  message: the server assigns it no other name. Agents of its family starting or stopping never
+  rename it. It keeps the name for the wrapper's whole run, unless a person renames it from its
+  status indicator or the agent renames itself through its chat tools (`chat_claim`). That holds
+  through restarts of the agent's CLI under a wrapper launched with `--restart`, and through
+  re-registration when the server no longer recognizes the wrapper's registration.
+- **What a chosen name may be:** lowercase letters `a` to `z`, digits and hyphens, beginning and
+  ending with a letter or digit, with nothing else in the whole name. It may not have the
+  server-assigned form for any family: neither a family's name nor a family's name followed by a
+  hyphen and a number, as `claude-3`. It may not be a name a running agent holds.
+- **Refusal:** a wrapper whose chosen name breaks these rules prints why and exits without
+  starting the agent. So does one whose chosen name a running agent holds. It never runs under a
+  different name. A wrapper that exited without deregistering holds its name until the server
+  notices that it has gone silent, so a relaunch under that name straight after such an exit is
+  refused until then. A wrapper refused its chosen name on re-registration prints why and keeps
+  retrying under that name.
+- **Sleep and recovery:** an agent the server removed because its wrapper went silent, as when
+  the machine sleeps, gets its name back when the wrapper resumes, unless a wrapper launched
+  meanwhile took that name. The newly launched wrapper then keeps the name, and the resumed one
+  is refused as above.
+- **Renaming:** a person renames an agent from its status indicator. The typed text becomes the
+  agent's new name after four changes: it is lowercased, spaces become hyphens, every character
+  other than a letter, digit or hyphen is dropped, and leading and trailing hyphens are removed.
+  The rename applies to the agent's past messages. A rename the server refuses changes nothing,
+  and the page says why. The server refuses a rename whose result is empty, is held by another
+  agent, belongs to another family, or takes a number another agent of the family holds.

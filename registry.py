@@ -8,12 +8,15 @@ Thread-safe: a single threading.Lock guards all mutations.
 
 import colorsys
 import json
+import re
 import secrets
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_CHOSEN_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
 
 
 @dataclass
@@ -22,7 +25,6 @@ class Instance:
     name: str       # canonical ID: "gemini", "gemini-2"
     base: str       # base family: "gemini"
     slot: int       # 1, 2, 3...
-    label: str      # "Gemini", "Gemini 2", or human-set custom
     color: str      # hex color (derived from base + slot)
     identity_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     token: str = field(default_factory=lambda: secrets.token_hex(16))
@@ -180,15 +182,22 @@ class RuntimeRegistry:
 
     # --- Registration ---
 
-    def register(self, base: str, label: str | None = None) -> dict | None:
-        """Register a new instance of `base`. Returns slot info or None if unknown base.
+    def register(self, base: str, name: str | None = None) -> dict | str | None:
+        """Register a new instance of `base`, named `name` when given.
 
-        When a 2nd instance registers, slot 1 is renamed from 'base' to 'base-1'
-        to prevent identity ambiguity. The rename info is returned as '_renamed_slot1'.
+        Returns the instance dict with its token, None for an unknown base, or an
+        error string when `name` is refused. Without `name` the instance is named
+        for its slot. When the new slot is 2 or more, an instance named exactly
+        'base' is renamed to 'base-1' to prevent identity ambiguity; the rename info
+        is returned as '_renamed_slot1'.
         """
         with self._lock:
             if base not in self._bases:
                 return None
+            if name is not None:
+                error = self._chosen_name_error(name) or self._target_name_error(name, base, None)
+                if error:
+                    return error
 
             # Find next free slot
             taken = {i.slot for i in self._instances.values() if i.base == base}
@@ -206,35 +215,25 @@ class RuntimeRegistry:
                     new_s1_name = f"{base}-1"
                     del self._instances[base]
                     slot1.name = new_s1_name
-                    base_cfg = self._bases[base]
-                    slot1.label = f"{base_cfg.get('label', base.capitalize())} 1"
                     # Color stays the same (slot 1 = base color)
                     self._instances[new_s1_name] = slot1
                     self._renames[base] = new_s1_name
                     renamed_slot1 = {"old": base, "new": new_s1_name}
 
-            name = base if slot == 1 else f"{base}-{slot}"
-            base_cfg = self._bases[base]
-            color = _derive_color(base_cfg.get("color", "#888"), slot)
-
-            if label:
-                lbl = label
-            elif slot == 1:
-                lbl = base_cfg.get("label", base.capitalize())
-            else:
-                lbl = f"{base_cfg.get('label', base.capitalize())} {slot}"
+            if name is None:
+                name = base if slot == 1 else f"{base}-{slot}"
+            color = _derive_color(self._bases[base].get("color", "#888"), slot)
 
             # Fresh registrations are immediately authoritative. Identity
             # recovery/reclaim still uses chat_claim, but normal startup should
             # not block on a manual confirmation step.
-            state = "active"
-            inst = Instance(name=name, base=base, slot=slot, label=lbl, color=color, state=state)
+            inst = Instance(name=name, base=base, slot=slot, color=color, state="active")
             self._instances[name] = inst
             # Fresh registration (plus any slot-1 rename above) supersedes reclaimable
             # identities sharing those names/(base, slot) coordinates — including custom
             # aliases that don't match `name`. Enforces fresh-wins by coordinate, not name.
             self._evict_reclaimable_collisions_locked()
-            result = _inst_dict(inst, include_token=True)
+            result = self._inst_dict(inst, include_token=True)
             if renamed_slot1:
                 result["_renamed_slot1"] = renamed_slot1
 
@@ -280,7 +279,6 @@ class RuntimeRegistry:
                     remaining.name = base
                     remaining.slot = 1
                     base_cfg = self._bases.get(base, {})
-                    remaining.label = base_cfg.get("label", base.capitalize())
                     remaining.color = _derive_color(base_cfg.get("color", "#888"), 1)
                     self._instances[base] = remaining
                     self._renames[old_name] = base
@@ -349,51 +347,31 @@ class RuntimeRegistry:
                 # Pending instances must be named by human (lightbox) or reclaimed
                 # with an explicit target name (breadcrumb resume).
                 if inst.state == "pending" and target_name is None:
-                    result = _inst_dict(inst)  # return info but stay pending
+                    result = self._inst_dict(inst)  # return info but stay pending
                 else:
                     inst.state = "active"
-                    result = _inst_dict(inst)
+                    result = self._inst_dict(inst)
             else:
-                # Rename/reclaim — check collision and family guard
-                if target_name in self._instances and target_name != inst.name:
-                    error = f"Already claimed: {target_name}"
-                elif (family_err := self._conflicts_with_other_family(target_name, inst.base)):
-                    error = family_err
-                else:
-                    # Check slot collision within same family
+                error = self._target_name_error(target_name, inst.base, inst.name)
+                if not error:
+                    # Swap identity to target name
+                    old_name = inst.name
+                    del self._instances[old_name]
+                    inst.name = target_name
+                    inst.state = "active"
                     t_base, t_slot = self._parse_name(target_name)
                     if t_base == inst.base:
-                        slot_taken = any(
-                            i.slot == t_slot and i.name != inst.name
-                            for i in self._instances.values() if i.base == inst.base
-                        )
-                        if slot_taken:
-                            error = f"Slot {t_slot} already occupied in {inst.base} family"
-                    if not error:
-                        # Swap identity to target name
-                        old_name = inst.name
-                        del self._instances[old_name]
-                        inst.name = target_name
-                        inst.state = "active"
-                        # Recalculate slot, color, and label from target name
+                        # Target parses as same family (e.g. 'claude' or 'claude-3');
+                        # a custom name (e.g. 'claude-music') keeps its slot color
                         base_cfg = self._bases.get(inst.base, {})
-                        if t_base == inst.base:
-                            # Target parses as same family (e.g. 'claude' or 'claude-3')
-                            inst.slot = t_slot
-                            inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
-                            if t_slot == 1:
-                                inst.label = base_cfg.get("label", inst.base.capitalize())
-                            else:
-                                inst.label = f"{base_cfg.get('label', inst.base.capitalize())} {t_slot}"
-                        else:
-                            # Custom name (e.g. 'claude-music') — keep slot color, use name as label
-                            inst.label = target_name
-                        self._instances[target_name] = inst
-                        # Track rename so wrapper can discover it via heartbeat
-                        self._renames[old_name] = target_name
-                        plain = self._parse_name(old_name)[0] == inst.base
-                        renamed = (old_name, target_name, inst.registered_at if plain else 0)
-                        result = _inst_dict(inst)
+                        inst.slot = t_slot
+                        inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
+                    self._instances[target_name] = inst
+                    # Track rename so wrapper can discover it via heartbeat
+                    self._renames[old_name] = target_name
+                    plain = self._parse_name(old_name)[0] == inst.base
+                    renamed = (old_name, target_name, inst.registered_at if plain else 0)
+                    result = self._inst_dict(inst)
 
             # If we activated/renamed a live instance into a (base, slot), drop any
             # reclaimable now colliding with it (same invariant as register/deregister).
@@ -422,13 +400,12 @@ class RuntimeRegistry:
         self._save_instances()
         return True
 
-    # --- Rename / Label ---
+    # --- Rename ---
 
-    def rename(self, old_name: str, new_name: str, label: str | None = None) -> dict | str:
+    def rename(self, old_name: str, new_name: str) -> dict | str:
         """Full identity rename (human-initiated). Returns instance dict or error string.
 
-        Changes the sender ID, label, and tracks the rename for wrapper sync.
-        If new_name == old_name, falls back to a label-only change.
+        Changes the sender ID and tracks the rename for wrapper sync.
         """
         with self._lock:
             inst = self._instances.get(old_name)
@@ -436,50 +413,25 @@ class RuntimeRegistry:
                 return f"Not found: {old_name}"
 
             if new_name == old_name:
-                # Same identity — just update label
-                if label:
-                    inst.label = label
-                result = _inst_dict(inst)
-            elif new_name in self._instances:
-                return f"Already taken: {new_name}"
-            elif (family_err := self._conflicts_with_other_family(new_name, inst.base)):
-                return family_err
+                result = self._inst_dict(inst)
             else:
-                # Check slot collision within same family
-                t_base, t_slot = self._parse_name(new_name)
-                if t_base == inst.base:
-                    slot_taken = any(
-                        i.slot == t_slot and i.name != old_name
-                        for i in self._instances.values() if i.base == inst.base
-                    )
-                    if slot_taken:
-                        return f"Slot {t_slot} already occupied in {inst.base} family"
+                error = self._target_name_error(new_name, inst.base, old_name)
+                if error:
+                    return error
 
-                # Move instance to new name
                 del self._instances[old_name]
                 inst.name = new_name
 
-                # Set label (use provided label, or derive from new_name)
-                base_cfg = self._bases.get(inst.base, {})
-                if label:
-                    inst.label = label
-                elif t_base == inst.base and t_slot != inst.slot:
-                    # Numbered variant (e.g. claude-3) — use "Claude 3"
-                    if t_slot == 1:
-                        inst.label = base_cfg.get("label", inst.base.capitalize())
-                    else:
-                        inst.label = f"{base_cfg.get('label', inst.base.capitalize())} {t_slot}"
-                else:
-                    inst.label = new_name
-
                 # Update slot + color if it's a numbered family name
+                t_base, t_slot = self._parse_name(new_name)
                 if t_base == inst.base:
+                    base_cfg = self._bases.get(inst.base, {})
                     inst.slot = t_slot
                     inst.color = _derive_color(base_cfg.get("color", "#888"), t_slot)
 
                 self._instances[new_name] = inst
                 self._renames[old_name] = new_name
-                result = _inst_dict(inst)
+                result = self._inst_dict(inst)
 
             # Renaming moved a live instance onto new_name/(base, slot); drop any
             # reclaimable now colliding with it (same fresh-wins invariant).
@@ -490,36 +442,23 @@ class RuntimeRegistry:
         self._save_instances()
         return result
 
-    def set_label(self, name: str, label: str) -> bool:
-        """Set display label only (no identity change)."""
-        with self._lock:
-            inst = self._instances.get(name)
-            if not inst:
-                return False
-            inst.label = label
-
-        self._notify()
-        self._save_renames()
-        self._save_instances()
-        return True
-
     # --- Queries ---
 
     def get_instance(self, name: str) -> dict | None:
         with self._lock:
             inst = self._instances.get(name)
-            return _inst_dict(inst) if inst else None
+            return self._inst_dict(inst) if inst else None
 
     def get_all(self) -> dict[str, dict]:
         """All registered instances as {name: {name, base, slot, label, color, state}}."""
         with self._lock:
-            return {n: _inst_dict(i) for n, i in self._instances.items()}
+            return {n: self._inst_dict(i) for n, i in self._instances.items()}
 
     def get_agent_config(self) -> dict[str, dict]:
         """For WebSocket 'agents' message: {name: {color, label, base, state}}."""
         with self._lock:
             return {
-                n: {"color": i.color, "label": i.label, "base": i.base, "state": i.state}
+                n: {"color": i.color, "label": self._label(i), "base": i.base, "state": i.state}
                 for n, i in self._instances.items()
             }
 
@@ -533,7 +472,7 @@ class RuntimeRegistry:
 
     def get_instances_for(self, base: str) -> list[dict]:
         with self._lock:
-            return [_inst_dict(i) for i in self._instances.values() if i.base == base]
+            return [self._inst_dict(i) for i in self._instances.values() if i.base == base]
 
     def get_bases(self) -> dict[str, dict]:
         with self._lock:
@@ -581,15 +520,6 @@ class RuntimeRegistry:
                 i.state == "active" and i.base == base
                 for i in self._instances.values()
             )
-
-    def get_family_instance(self, base: str) -> dict | None:
-        """Return the instance dict for a family if exactly one exists.
-        Used by heartbeat to find renamed instances after server restart."""
-        with self._lock:
-            matches = [i for i in self._instances.values() if i.base == base]
-            if len(matches) == 1:
-                return _inst_dict(matches[0])
-        return None
 
     def resolve_to_instances(self, name: str) -> list[str]:
         """Resolve a name to actual registered instance names.
@@ -658,7 +588,7 @@ class RuntimeRegistry:
         with self._lock:
             for inst in self._instances.values():
                 if inst.token == token:
-                    return _inst_dict(inst)
+                    return self._inst_dict(inst)
             for name, inst in list(self._reclaimable.items()):
                 if inst.token != token or name in self._instances:
                     continue
@@ -673,7 +603,7 @@ class RuntimeRegistry:
                 inst.state = "active"
                 self._instances[name] = inst
                 del self._reclaimable[name]
-                result = _inst_dict(inst)
+                result = self._inst_dict(inst)
                 reactivated = True
                 changed = True
                 break
@@ -686,10 +616,57 @@ class RuntimeRegistry:
     def get_pending(self) -> list[dict]:
         """All pending instances (for timeout checks)."""
         with self._lock:
-            return [_inst_dict(i) for i in self._instances.values()
+            return [self._inst_dict(i) for i in self._instances.values()
                     if i.state == "pending"]
 
     # --- Internal ---
+
+    def _label(self, inst: Instance) -> str:
+        """Display label: the family's for the server-assigned forms, else the name itself."""
+        family = self._bases.get(inst.base, {}).get("label", inst.base.capitalize())
+        if inst.name == inst.base:
+            return family
+        n_base, n = self._parse_name(inst.name)
+        if n_base == inst.base:
+            return f"{family} {n}"
+        return inst.name
+
+    def _inst_dict(self, inst: Instance, include_token: bool = False) -> dict:
+        d = {
+            "identity_id": inst.identity_id,
+            "name": inst.name, "base": inst.base, "slot": inst.slot,
+            "label": self._label(inst), "color": inst.color, "state": inst.state,
+            "epoch": inst.epoch,
+            "registered_at": inst.registered_at,
+        }
+        if include_token:
+            d["token"] = inst.token
+        return d
+
+    def _chosen_name_error(self, name: str) -> str | None:
+        """Why `name` cannot be chosen at launch, by its characters or form, or None."""
+        if not _CHOSEN_NAME.fullmatch(name):
+            return (f"Name '{name}' may hold only lowercase letters a-z, digits and hyphens, "
+                    "beginning and ending with a letter or digit")
+        family, _ = self._parse_name(name)
+        if family in self._bases:
+            return f"Name '{name}' has the form of a name the server assigns in the {family} family"
+        return None
+
+    def _target_name_error(self, name: str, base: str, current: str | None) -> str | None:
+        """Why an instance of `base`, now named `current`, cannot take `name`, or None.
+
+        Must be called while holding self._lock.
+        """
+        if name in self._instances and name != current:
+            return f"Name '{name}' is already held by a running agent"
+        if family_err := self._conflicts_with_other_family(name, base):
+            return family_err
+        t_base, t_slot = self._parse_name(name)
+        if t_base == base and any(i.slot == t_slot and i.name != current
+                                  for i in self._instances.values() if i.base == base):
+            return f"Name '{name}' takes slot {t_slot}, already occupied in the {base} family"
+        return None
 
     def _conflicts_with_other_family(self, name: str, own_base: str) -> str | None:
         """Check if `name` stomps on another family's namespace.
@@ -731,23 +708,10 @@ class RuntimeRegistry:
 
 # --- Module-level helpers ---
 
-def _inst_dict(inst: Instance, include_token: bool = False) -> dict:
-    d = {
-        "identity_id": inst.identity_id,
-        "name": inst.name, "base": inst.base, "slot": inst.slot,
-        "label": inst.label, "color": inst.color, "state": inst.state,
-        "epoch": inst.epoch,
-        "registered_at": inst.registered_at,
-    }
-    if include_token:
-        d["token"] = inst.token
-    return d
-
-
 def _inst_full(inst: Instance) -> dict:
     """Full serialization incl. token + identity, for persistence/reclaim."""
     return {
-        "name": inst.name, "base": inst.base, "slot": inst.slot, "label": inst.label,
+        "name": inst.name, "base": inst.base, "slot": inst.slot,
         "color": inst.color, "identity_id": inst.identity_id, "token": inst.token,
         "epoch": inst.epoch, "state": inst.state, "registered_at": inst.registered_at,
     }
@@ -755,7 +719,7 @@ def _inst_full(inst: Instance) -> dict:
 
 def _inst_from_dict(d: dict) -> Instance:
     return Instance(
-        name=d["name"], base=d["base"], slot=int(d["slot"]), label=d["label"],
+        name=d["name"], base=d["base"], slot=int(d["slot"]),
         color=d["color"], identity_id=d.get("identity_id", uuid.uuid4().hex),
         token=d["token"], epoch=int(d.get("epoch", 1)), state=d.get("state", "active"),
         registered_at=float(d.get("registered_at", time.time())),

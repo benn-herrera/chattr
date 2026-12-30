@@ -2255,12 +2255,14 @@ async def register_agent(request: Request):
     except Exception:
         return JSONResponse({"error": "invalid JSON"}, status_code=400)
     base = body.get("base", "")
-    label = body.get("label")
+    name = body.get("name")
     if not base:
         return JSONResponse({"error": "base is required"}, status_code=400)
-    result = registry.register(base, label)
+    result = registry.register(base, name)
     if result is None:
         return JSONResponse({"error": f"unknown base: {base}"}, status_code=400)
+    if isinstance(result, str):
+        return JSONResponse({"error": result}, status_code=400)
     # Touch presence so the instance doesn't immediately time out
     import mcp_bridge
     with mcp_bridge._presence_lock:
@@ -2328,8 +2330,8 @@ async def deregister_agent(name: str, request: Request):
 async def heartbeat(agent_name: str, request: Request):
     """Wrapper calls this to keep presence alive and report activity.
 
-    Returns the canonical name from the registry so the wrapper can
-    detect renames (e.g. claim renamed 'claude-2' to 'claude-music').
+    Returns the name of the token's instance, so the wrapper learns of a rename
+    (e.g. claim renamed 'claude-2' to 'claude-music').
     """
     import mcp_bridge
     auth_inst = _resolve_authenticated_agent(request)
@@ -2356,30 +2358,7 @@ async def heartbeat(agent_name: str, request: Request):
     # Immediately broadcast on activity state change (don't wait for background checker)
     if _activity_changed:
         await broadcast_status()
-    # Return canonical name so wrapper can track renames
-    resp = {"ok": True, "name": current_name}
-    if registry:
-        # Follow rename chain (e.g. claude-2 was renamed to claude-music)
-        canonical = registry.resolve_name(current_name)
-        inst = registry.get_instance(canonical)
-        # If rename chain didn't help, try family-based lookup
-        # (handles case where _renames was cleared by server restart but
-        # the instance was claimed/renamed via MCP)
-        if not inst:
-            base = current_name.split("-")[0] if "-" in current_name else current_name
-            family_inst = registry.get_family_instance(base)
-            if family_inst:
-                inst = family_inst
-                canonical = inst["name"]
-        if inst:
-            resp["name"] = inst["name"]
-            resp["pending"] = inst.get("state") == "pending"
-            # Also update presence under the canonical name
-            if canonical != current_name:
-                now = __import__("time").time()
-                with mcp_bridge._presence_lock:
-                    mcp_bridge._presence[canonical] = now
-    return resp
+    return {"ok": True, "name": current_name}
 
 
 # --- Open agent session in terminal ---

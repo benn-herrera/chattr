@@ -41,7 +41,7 @@ def _auth_headers(token: str, *, include_json: bool = False) -> dict[str, str]:
 def main():
     from config_loader import apply_cli_overrides, load_config
     from agents import move_notes, take_notes
-    from wrapper import _register_instance
+    from wrapper import RegistrationRefused, _refuse_launch, _register_instance, _reregistration
 
     # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
     # config so the API wrapper connects to the same data_dir/ports as a
@@ -62,7 +62,7 @@ def main():
     parser = argparse.ArgumentParser(description="API agent wrapper for OpenAI-compatible endpoints")
     parser.add_argument("agent", choices=api_agents,
                         help=f"API agent to run ({', '.join(api_agents)})")
-    parser.add_argument("--label", type=str, default=None, help="Custom display label")
+    parser.add_argument("--name", type=str, default=None, help="Run the agent under exactly this name")
     # Per-project isolation flags (consumed by apply_cli_overrides above;
     # listed here so --help shows them and argparse doesn't error on them).
     parser.add_argument("--data-dir",      default=None, help="Override server.data_dir (path)")
@@ -103,7 +103,9 @@ def main():
 
     # Register with server
     try:
-        registration = _register_instance(server_port, agent, args.label)
+        registration = _register_instance(server_port, agent, args.name)
+    except RegistrationRefused as refusal:
+        _refuse_launch(refusal)
     except Exception as exc:
         print(f"  Registration failed ({exc}).")
         print("  Is the server running? Start it with: python run.py")
@@ -141,6 +143,8 @@ def main():
         with _lock:
             return _state["working"]
 
+    reregister = _reregistration(server_port, agent, args.name)
+
     # Heartbeat thread — same pattern as wrapper.py
     def _heartbeat():
         while True:
@@ -162,9 +166,10 @@ def main():
             except urllib.error.HTTPError as exc:
                 if exc.code == 409:
                     try:
-                        replacement = _register_instance(server_port, agent, args.label)
-                        set_identity(replacement["name"], replacement["token"])
-                        print(f"  Re-registered as: {replacement['name']}")
+                        replacement = reregister()
+                        if replacement:
+                            set_identity(replacement["name"], replacement["token"])
+                            print(f"  Re-registered as: {replacement['name']}")
                     except Exception:
                         pass
             except Exception:
