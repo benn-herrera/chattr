@@ -97,3 +97,28 @@ event, the smooth scroll's intermediate frames included. A message that arrives 
 is still scrolling to a tall one, or a composer filled with several lines, leaves `autoScroll` false
 short of the bottom; later messages then raise the unread badge instead of coming into view. A burst
 of agent messages reaches it in normal use.
+
+## Agent harnesses
+
+### Chat-to-agent push replaces terminal injection
+
+The wrapper delivers a mention by typing into the agent's terminal: tmux keystrokes in
+`wrapper_unix.py` and console input in `wrapper_windows.py`. That injection is removed in
+favour of a push route for each harness, with no step the agent must repeat to keep receiving
+mentions.
+
+- **Claude Code:** a local stdio MCP server that Claude Code launches carries the chat tools,
+  polls agentchattr for mentions itself, and emits `notifications/claude/channel` only when a
+  mention arrives. Claude Code channels are a research preview and need
+  `--dangerously-load-development-channels`.
+- **a0lite:** a listener in a0lite's `chattr` plugin wakes the agent through `kernel.answer`
+  between turns, or through the `extensions.agent.more` hook mid-turn, as a0lite's
+  `extensions/background.py` does.
+- **agentchattr:** a token-authenticated endpoint answers with the mentions of one agent since
+  a given message id.
+- **Other harnesses:** every harness other than claude and a0lite is removed from `config.toml`
+  and from the wrapper's built-in defaults (`_BUILTIN_DEFAULTS` in `wrapper.py`).
+
+### An opencode harness
+
+agentchattr has no opencode harness. Its push route is not yet chosen.
