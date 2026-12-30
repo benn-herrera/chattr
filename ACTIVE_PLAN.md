@@ -479,6 +479,31 @@ Source: `ACTIVE_PLAN_REVIEW.md` R1, R2, R3, R4, R6, and R5's last bullet (the to
 One package: R1-R4 and R6 edit the same `mobile.css` rules, ARCHITECTURE.md paragraph and check,
 and close in one commit.
 
+Starting state: PB2's first attempt is in the working tree, uncommitted: a CSS-only placement in
+`static/mobile.css`, the `chat.js` comment, the `index.html` bumps for `chat.js` and `mobile.css`,
+ARCHITECTURE.md pair 1 applied as written and pair 2 in its first draft, and the **TEST:** edits
+1-4. It passed the
+done-line and failed acceptance on the three amendments below. The executor continues from that
+tree and does not revert it (`git diff` shows it). The failure-first run already observed for the
+existing test edits stands; the 360px pass of **TEST:** item 1 is new and needs its own
+observation on that tree before any edit made to pass it.
+
+Amendments settled after the first attempt (layout calls delegated to the session):
+
+- One home per value. The CSS-only route's offsets restate five `style.css` values in
+  `mobile.css`: `.message`'s side padding (10px) and bottom padding (2px), `.todo-strip`'s width
+  (3px), the row's gap (8px), `.avatar-wrap`'s width (32px) and the bubble's `max-width` (85%).
+  `style.css` declares each once as a custom property on `.message`, its own rules read them, and
+  `mobile.css`'s offsets calc from them.
+- Widening. Every revealed or hovered bubble at phone width widens to its `max-width`
+  (`width: 100%`), its own and another sender's alike, not only a bubble too narrow for the
+  controls.
+- 360px, the narrowest width SPEC.md supports. The controls and the pill fit inside a revealed
+  short other-sender bubble there with each todo label. If they cannot, the revealed pill at
+  phone width may sit nearer the bubble's end edge than `jobs.css`'s `right: 30px`, set in
+  `mobile.css`; that gap serves `.bubble-copy`, which sits at the bubble's top. Allowed, not
+  required.
+
 Decisions settled for this package, not reopened: revealed controls lie inside the bubble's
 rectangle, in its bottom strip, at the bubble's start edge, away from `.convert-job-pill` at its
 end, for own and other-sender, short and long messages (R2). At phone width the strip is
@@ -488,7 +513,8 @@ Every changed static file's `?v=` is bumped, `chat.js` included (R6).
 
 Scope:
 
-- `static/mobile.css`: the **CODE:** part below.
+- `static/mobile.css`: the **CODE:** part below. The comment above `.chat-bubble ~ .msg-actions`
+  names the custom properties its offsets read, not their values.
 - `static/chat.js`: the capture listener's comment (:348-350) becomes these three lines, at the
   same indentation:
 
@@ -501,18 +527,31 @@ Scope:
   If the executor takes the markup route below, the chat message template (:1321) also moves
   `<div class="msg-actions">…</div>` to the end of `.chat-bubble`'s children. No other line
   changes; the proposal templates (:1209, :1234) keep `.msg-actions` outside their card.
-- `static/style.css`: only on the markup route, the rule or rules keeping `.msg-actions` beside
-  the bubble above the breakpoint, as today. Otherwise unchanged.
+- `static/style.css`: on the CSS-only route (the one the working tree takes), the custom
+  properties of the first amendment, declared on `.message`, and the rules that read them: the
+  `.message` rule's `padding` (:716) and `gap` (:717) in the rule at :713-722, `.todo-strip`'s
+  `width` (:913-914), `.avatar-wrap`'s `width` (:730-732) and `.chat-bubble`'s `max-width`
+  (:843). Every property but one holds the literal it replaces. The bubble's `max-width`
+  property holds the unitless fraction `0.85`: `style.css` reads it as `calc(var(…) * 100%)`,
+  which computes to the same 85%, and `mobile.css` as `calc(var(…) * (100% - 2 * <side-padding
+  property>))`, because a percentage in `mobile.css`'s `left` resolves against `.message`'s
+  padding box, not its content box. So the desktop's computed geometry does not change. On the markup route, the rule or rules keeping `.msg-actions`
+  beside the bubble above the breakpoint, as today.
 - `static/jobs.css`: unchanged. Its 32px `(hover: none)` strip still serves a touch device above
   the breakpoint.
-- `static/index.html`: bump `chat.js?v=291` to `?v=292` and `mobile.css?v=8` to `?v=9` (or each
-  by one from whatever it holds when the package starts), and `style.css?v=` by one if
-  `style.css` changes.
-- `ARCHITECTURE.md`, section "Responsive layout", bullet "Tap to reveal": the two pairs below,
-  verbatim; nothing else in the file changes.
+- `static/index.html`: bump `chat.js?v=291` to `?v=292` and `mobile.css?v=8` to `?v=9` (the
+  working tree has both), and `style.css?v=269` to `?v=270` (or by one from whatever it holds
+  when the package resumes).
+- `ARCHITECTURE.md`, section "Responsive layout", bullet "Tap to reveal": the pairs below,
+  verbatim; nothing else in the file changes. Pairs 1 and 2 are written against the committed
+  file and are already in the working tree: they are not reapplied. Apply pair 3, which brings
+  the working tree's first draft of pair 2 to pair 2's final text, and pair 4 if the pill moves.
 - `tests/browser/phone_layout.py`: the **TEST:** part's edits, and nothing else.
 
 Facts:
+
+The `mobile.css` line numbers below describe HEAD; the working tree has moved them (:155,
+:182-183, :188-189). No action follows from that.
 
 - Today's phone-width placement, `command grep -n 'msg-actions\|touch-revealed\|44px\|22px' static/mobile.css`:
 
@@ -622,13 +661,62 @@ ARCHITECTURE.md pair 2, **As it stands:**
   by its own `max-width`. A revealed message and a hovered one alike reserve the strip at the
   bubble's bottom, at a height `mobile.css` states once, overriding the `jobs.css` height by the
   link order above, and show the controls inside the bubble, in that strip, at the bubble's
+  start edge, clear of `.convert-job-pill` at its end and of the bubble's content. Every revealed
+  or hovered bubble, its own and another sender's alike, widens to its `max-width`. The offsets
+  placing the controls read the row's padding and gap, the widths of `.todo-strip` and
+  `.avatar-wrap` and the bubble's `max-width` from custom properties `style.css` declares once on
+  `.message`. A resolved proposal card, which has no bubble, shows its controls clear of the
+  card's text. While its message is neither revealed nor hovered, `.msg-actions` takes
+  `pointer-events: none` and keeps its box inside the `.message`: a tap where its buttons sit
+  reaches what lies under them, and the listener reveals the message through the tap on the
+  item.
+```
+
+ARCHITECTURE.md pair 3, against the working tree's first draft of pair 2, **As it stands:**
+
+```
   start edge, clear of `.convert-job-pill` at its end and of the bubble's content. A bubble too
   narrow to hold them, and on reveal the pill beside them, widens as far as its `max-width`
   allows. A resolved proposal card, which has no bubble, shows its controls clear of the card's
   text. While its message is neither revealed nor hovered, `.msg-actions` takes
-  `pointer-events: none` and keeps its box inside the `.message`: a tap where its buttons sit
-  reaches what lies under them, and the listener reveals the message through the tap on the
-  item.
+```
+
+**Becomes:**
+
+```
+  start edge, clear of `.convert-job-pill` at its end and of the bubble's content. Every revealed
+  or hovered bubble, its own and another sender's alike, widens to its `max-width`. The offsets
+  placing the controls read the row's padding and gap, the widths of `.todo-strip` and
+  `.avatar-wrap` and the bubble's `max-width` from custom properties `style.css` declares once on
+  `.message`. A resolved proposal card, which has no bubble, shows its controls clear of the
+  card's text. While its message is neither revealed nor hovered, `.msg-actions` takes
+```
+
+ARCHITECTURE.md pair 4, only if `mobile.css` moves the revealed pill, against pair 1's applied
+text, **As it stands:**
+
+```
+  it lives outside `mobile.css`, apart from the phone layout's placement of `.msg-actions` and of
+  the strip it sits in, below. Each stylesheet that reveals a control on hover also applies that
+  hover rule's declarations, inside an `@media (hover: none)` block, under an item carrying the
+  class `touch-revealed`: `.msg-actions`, `.bubble-copy`, `.convert-job-pill`, `.bubble-role` and
+  `.code-copy-btn` under a `.message`; `.job-msg-actions` under a `.job-msg`;
+  `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill` under
+  `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches, sets
+  that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
+```
+
+**Becomes:**
+
+```
+  it lives outside `mobile.css`, apart from the phone layout's placement of `.msg-actions`, of the
+  strip it sits in and of the revealed pill in that strip, below. Each stylesheet that reveals a
+  control on hover also applies that hover rule's declarations, inside an `@media (hover: none)`
+  block, under an item carrying the class `touch-revealed`: `.msg-actions`, `.bubble-copy`,
+  `.convert-job-pill`, `.bubble-role` and `.code-copy-btn` under a `.message`; `.job-msg-actions`
+  under a `.job-msg`; `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill`
+  under `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches,
+  sets that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
 ```
 
 #### Code and test entry: ARCHITECTURE.md "Responsive layout", bullet "Tap to reveal"
@@ -640,9 +728,13 @@ of `.msg-text` and `.bubble-header`; inside the viewport. This holds for a `.sel
 another sender's, short and long, and for each of the three todo labels. The strip is reserved
 on `.message.touch-revealed` and `.message:hover` alike; its height and the touch-target size are
 one custom property declared once in `mobile.css`, which the hit-area inset (:151), the
-touch-target minimum (:178-179), `select`'s size (:184-185) and the strip read. A bubble too
-narrow for the controls, and on reveal the pill beside them, widens as far as its `max-width`
-allows, on reveal and on hover; an unrevealed bubble's width does not depend on the controls. A
+touch-target minimum (:178-179), `select`'s size (:184-185) and the strip read. Every revealed or
+hovered bubble, `.self` and another sender's alike, widens to its `max-width` (`width: 100%`); an
+unrevealed bubble's width does not depend on the controls. Every `style.css` value the placement
+depends on — `.message`'s side and bottom padding, the row's gap, `.todo-strip`'s and
+`.avatar-wrap`'s widths, the bubble's `max-width` — is a custom property declared once on
+`.message` in `style.css`, read there by the rules that used the literal and by `mobile.css`'s
+offsets; `mobile.css` writes none of those values itself. A
 resolved proposal card's controls, revealed or hovered, lie clear of the card's header, text and
 status, inside the viewport: either they stay in the row's flow beside the card or room is
 reserved for them. The hidden state is unchanged: `pointer-events: none`, effective opacity 0, a
@@ -652,10 +744,12 @@ Mechanism, the executor's choice: a CSS-only placement in `mobile.css`, or the m
 `.msg-actions` moved to the end of `.chat-bubble` in the chat message template (`static/chat.js`
 :1321), so the bubble is its containing block, with a `style.css` rule keeping the layout above
 the breakpoint what it is today: the controls beside the bubble, not over it. Either way above
-the breakpoint nothing changes, a landscape phone included. If at a device's portrait viewport
-no placement fits the three controls, with the widest todo label, and the pill inside a bubble
-at its `max-width`, stop and report the widths as a finding; do not shrink a control under its
-44 by 44 hit area.
+the breakpoint nothing changes, a landscape phone included. At 360px the three controls, with
+each todo label, and the revealed pill fit inside a short other-sender bubble at its
+`max-width`. Where they do not, the revealed pill at phone width may move nearer the bubble's end
+edge than `right: 30px`, by a `mobile.css` rule under `(hover: none)` on
+`.message.touch-revealed .convert-job-pill`; allowed, not required. If they still do not fit,
+stop and report the widths as a finding; do not shrink a control under its 44 by 44 hit area.
 
 **TEST:** Integration tier throughout, through `just test-browser`, nothing faked; each oracle is
 the page's own geometry and hit testing, never a value copied from the stylesheets. "Inside"
@@ -687,11 +781,27 @@ of `page.viewport_size`, so containment is written once; its callers and results
    and per-button assertions again; then once more, for the third label. Only this case's
    messages carry the label: `<which> (<label>): …`, `<label>` the `.todo-hint` text; every
    other case's messages open `<which>: ` as above.
+
+   A 360px pass follows the device-width cases, in both engines: a second page,
+   `run.page(360)` (portrait, 360 wide, the device's height), with the same `SetupError` check;
+   one short message from another sender, `send_agent_message(page, unique('Phone agent'))`;
+   `scrollToBottom(true)` and `settle_timeline(page)` as above; `press` its `.msg-text` and
+   `expect_opacity` of its `.reply-btn` positive; then the viewport and per-button assertions
+   (inside, level, before, `.msg-text`) for `pin`, and after each `.todo-hint` press for `done?`
+   and `unpin`, exactly as the `cycles_todo` case runs them. The working tree has those
+   assertions and the todo-cycle loop as a closure inside the per-case loop; they become one
+   module function, `assert_controls_placed(page, message, which, cycle_todo=False)`, which the
+   per-case loop and the 360px pass both call: with `cycle_todo` it runs the assertions for the
+   current label and after each of two `.todo-hint` presses, messages `<which> (<label>): …`;
+   without it, once, messages `<which>: …`. Its `which` is `360px short agent`,
+   so messages read `360px short agent (<label>): …`. Cost: one more page load per engine, about
+   2 to 4 seconds.
    - Wrong implementations it fails on. Controls placed against the row (today's `left: 0`)
      fail "inside" for `long self`. A placement at the bubble's top (`top: 0`) fails "level". A
      placement at the bubble's end fails "before". A bubble that does not widen for the
      controls fails "inside" or "before" on a short bubble. A row that fits `pin` but not
-     `done?` or `unpin` fails on the cycled labels.
+     `done?` or `unpin` fails on the cycled labels. A placement that fits at 390 and 412 but not
+     at 360 fails the 360px pass.
    - On today's code (after PB1) it fails in both engines with `long self: button.reply-btn
      "reply" <rect> is not inside .chat-bubble <rect>`.
 2. **New check `resolved_proposal_keeps_its_text_clear(run)`**, in `PHONE_CHECKS`, both
@@ -729,7 +839,8 @@ of `page.viewport_size`, so containment is written once; its callers and results
    rectangles of `.msg-actions` and `.chat-bubble` (`at 700px: .msg-actions <rect> is not at
    the start edge of .chat-bubble <rect>`). The start edge is the left edge for a `.self`
    message and another sender's alike: the pill marks the end, at `right: 30px` in both
-   (`static/jobs.css` :1037-1040), and no stylesheet sets `direction`, so there is no mirror. No pill assertion: under a mouse the pill stays at the bubble's top.
+   (`static/jobs.css` :1037-1040), and no stylesheet sets `direction`, so there is no mirror.
+   No pill assertion: under a mouse the pill stays at the bubble's top.
    - Wrong implementations it fails on: a strip reserved under `(hover: none)` alone, whose
      hovered controls cover the last line; controls placed against the row.
    - On today's code it fails with `at 700px: button.reply-btn "reply" <rect> is not inside
@@ -741,6 +852,15 @@ of `page.viewport_size`, so containment is written once; its callers and results
    <rect>`. Passes on today's code: an invariant, not a failure to observe.
    - Wrong implementation it fails on: `.msg-actions` moved into the bubble with no rule keeping
      it beside the bubble on the desktop.
+
+The `style.css` custom properties change no behavior and get no test of their own: a test of
+their values would copy them from the stylesheet. The desktop's computed geometry is pinned by
+`desktop_unchanged` (its 1280px hover block and **TEST:** item 4's no-intersection assertion)
+and by the substitution itself, checked by reading the `style.css` diff: each property's
+declared value is the literal it replaces (the `max-width` fraction `0.85` read as
+`calc(var(…) * 100%)`, the same 85%), and each rule that held the literal now reads the
+property. The executor's report lists each property, its declared value, the literal it
+replaced and the rules that read it.
 
 Existing tests pinning the behavior, unchanged: `touch_targets` (the revealed `.msg-actions
 button` hit areas of a short code-block `.self` message at 360px, both engines);
@@ -754,6 +874,15 @@ Failure to observe first, with the four test edits in place and today's `static/
 `resolved_proposal_keeps_its_text_clear` failing in both engines and
 `hover_controls_at_phone_width` failing in Chromium, each with the message stated above, and
 `desktop_unchanged` passing. Record each failure with its numbers, then make the `static/` edits.
+That run is done (first attempt) and stands.
+
+Failure to observe for the 360px pass, on the working tree as the package resumes, with the pass
+added and before any edit made for it: one `just test-browser` run. The first attempt's coder
+estimated, unmeasured, a bubble about 257px wide at 360 against about 270px the controls and the
+pill need; if so, it fails in both engines with `360px short agent (<label>): <button> <rect> is
+not before .convert-job-pill <rect>` or `... is not inside .chat-bubble <rect>`. It may pass
+instead; then record that it passes, with the widths, and that no pill change is needed. The
+style.css custom-property edit has no failure to observe: it changes no behavior.
 
 Done-line, run once at the package's end: `just test-browser` passes and `just test` passes.
 
