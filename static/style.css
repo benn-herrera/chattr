@@ -711,10 +711,16 @@ main#timeline {
 }
 
 .message {
+    --message-padding-block: 2px;
+    --message-padding-inline: 10px;
+    --message-gap: 8px;
+    --todo-strip-width: 3px;
+    --avatar-width: 32px;
+    --bubble-max-width: 0.85;
     display: flex;
     align-items: flex-start;
-    padding: 2px 10px;
-    gap: 8px;
+    padding: var(--message-padding-block) var(--message-padding-inline);
+    gap: var(--message-gap);
     line-height: 1.5;
     position: relative;
     max-width: 100%;
@@ -729,7 +735,7 @@ main#timeline {
 
 .avatar-wrap {
     position: relative;
-    width: 32px;
+    width: var(--avatar-width);
     flex-shrink: 0;
 }
 
@@ -840,7 +846,7 @@ main#timeline {
     border-radius: 16px;
     border-top-left-radius: 4px;
     padding: 8px 14px;
-    max-width: 85%;
+    max-width: calc(var(--bubble-max-width) * 100%);
     min-width: 200px;
     overflow-wrap: break-word;
     position: relative;
@@ -911,7 +917,7 @@ main#timeline {
 /* --- Todo strip --- */
 
 .todo-strip {
-    width: 3px;
+    width: var(--todo-strip-width);
     flex-shrink: 0;
     border-radius: 2px;
     align-self: stretch;

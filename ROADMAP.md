@@ -64,6 +64,15 @@ glyphs, or one under a larger default font, can be wider than the row's about 34
 and then takes the whole second row and pushes `#agent-status` to a third. No browser check
 covers it: the check's 40-glyph subtitle measures about 216px.
 
+### Hovering the newest message at phone width puts its controls below the visible timeline
+
+Under a pointer that can hover, in a window narrower than the phone-layout breakpoint, a hovered
+message reserves the controls' strip at its bubble's bottom (`static/mobile.css`). Hovering the
+newest message, at the bottom of `#timeline`, grows it downward past the timeline's visible
+bottom, and nothing scrolls on hover, so its controls sit behind the composer until the user
+scrolls. A tap reveal does not have this: the reveal listener in `static/chat.js` scrolls a
+following timeline to the bottom.
+
 ## Browser checks
 
 ### A delisted channel's row may sit in the collapsed Archive group

@@ -136,6 +136,10 @@ body.channels-in-sidebar #channel-drawer-toggle {
 
 /* --- Touch targets: a hit area of at least 44 by 44 CSS pixels, centred on each control --- */
 
+:root {
+    --touch-target: 44px;
+}
+
 /* :where() keeps these at zero specificity, so a control's own position rule still wins.
    The stacking context keeps the hit area behind the control's own content,
    which still takes the tap. */
@@ -148,7 +152,7 @@ body.channels-in-sidebar #channel-drawer-toggle {
     content: '';
     position: absolute;
     z-index: -1;
-    inset: min(0px, calc(50% - 22px));
+    inset: min(0px, calc(50% - var(--touch-target) / 2));
 }
 
 /* Controls whose neighbours or clipping container leave no room for the hit area above
@@ -175,23 +179,18 @@ header .settings-btn,
 .channel-sidebar-header-add,
 .channel-sidebar-row,
 .channel-sidebar-row-actions button {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
 }
 
 /* Safari ignores min-height on a select that keeps its native appearance. */
 select {
-    height: 44px;
-    min-width: 44px;
+    height: var(--touch-target);
+    min-width: var(--touch-target);
 }
 
-/* Out of the row's flow at the message's bottom left, away from .convert-job-pill at the
-   bubble's right end. While hidden it takes no tap, which reaches the message and reveals it. */
+/* While hidden the controls take no tap, which reaches the message and reveals it. */
 .msg-actions {
-    flex-direction: row;
-    position: absolute;
-    left: 0;
-    bottom: 0;
     pointer-events: none;
 }
 
@@ -200,13 +199,37 @@ select {
     pointer-events: auto;
 }
 
-.message.touch-revealed .chat-bubble {
-    padding-bottom: 44px;
+/* A chat message's controls leave the row's flow for the strip a revealed or hovered bubble
+   reserves at its bottom, at the bubble's start edge, away from .convert-job-pill at its end.
+   .message is their containing block, so the offsets read style.css's row properties:
+   --message-padding-block, --message-padding-inline, --todo-strip-width, --message-gap,
+   --avatar-width and --bubble-max-width, the max-width to which a revealed or hovered bubble
+   widens. A percentage here resolves against .message's padding box, not its content box. */
+.chat-bubble ~ .msg-actions {
+    flex-direction: row;
+    position: absolute;
+    bottom: var(--message-padding-block);
+    left: calc(var(--message-padding-inline) + var(--todo-strip-width) + 2 * var(--message-gap)
+        + var(--avatar-width));
 }
 
-/* Another sender's bubble starts after the avatar, so a short one widens to clear the pill. */
-.message.touch-revealed:not(.self) .chat-bubble {
+.message.self > .chat-bubble ~ .msg-actions {
+    left: calc(100% - var(--message-padding-inline) - var(--todo-strip-width) - var(--message-gap)
+        - var(--bubble-max-width) * (100% - 2 * var(--message-padding-inline)));
+}
+
+.message:hover .chat-bubble,
+.message.touch-revealed .chat-bubble {
     width: 100%;
+    padding-bottom: var(--touch-target);
+}
+
+/* Nearer the end than jobs.css's right: 30px, a gap that clears .bubble-copy at the bubble's
+   top, so the controls and the pill fit a short revealed bubble at 360px. */
+@media (hover: none) {
+    .message.touch-revealed .convert-job-pill {
+        right: 8px;
+    }
 }
 
 .msg-actions button {

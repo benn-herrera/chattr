@@ -89,13 +89,14 @@ part.
   least 44 by 44 CSS pixels, centred on the control, with padding or a pseudo-element where the
   visible glyph stays smaller.
 - **Tap to reveal:** the reveal keys on the `(hover: none)` media feature, not on the breakpoint, so
-  it lives outside `mobile.css`. Each stylesheet that reveals a control on hover also applies that
-  hover rule's declarations, inside an `@media (hover: none)` block, under an item carrying the
-  class `touch-revealed`: `.msg-actions`, `.bubble-copy`, `.convert-job-pill`, `.bubble-role` and
-  `.code-copy-btn` under a `.message`; `.job-msg-actions` under a `.job-msg`;
-  `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill` under
-  `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches, sets
-  that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
+  it lives outside `mobile.css`, apart from the phone layout's placement of `.msg-actions`, of the
+  strip it sits in and of the revealed pill in that strip, below. Each stylesheet that reveals a
+  control on hover also applies that hover rule's declarations, inside an `@media (hover: none)`
+  block, under an item carrying the class `touch-revealed`: `.msg-actions`, `.bubble-copy`,
+  `.convert-job-pill`, `.bubble-role` and `.code-copy-btn` under a `.message`; `.job-msg-actions`
+  under a `.job-msg`; `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill`
+  under `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches,
+  sets that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
   clears it from every other one when the user taps elsewhere. The same blocks apply the hover
   rules of `.channel-add` in `#channel-bar` and of `.pill-custom-trash` in a `.pill-custom-chip`
   with no item class, showing them at all times: a tap on their item switches the channel or picks
@@ -118,17 +119,20 @@ part.
   the same way, in every layout: when `autoScroll` was true before `startReply` renders
   `#reply-preview`, which shortens `#timeline`, `startReply` calls `scrollToBottom` after the
   render.
-  In the phone layout, `mobile.css` takes a `.message`'s `.msg-actions` out of the row's flow,
-  positioned absolutely against the `.message`, so the controls reserve no width beside the
-  bubble and the bubble's width is bounded only by its own `max-width`. A revealed message
-  shows them at the height of the strip at its bubble's bottom, beside `.convert-job-pill`,
-  overlapping neither the pill nor the bubble's content, with each button's hit area at least
-  44 by 44 CSS pixels. Under a pointer that can hover, a hovered message shows them at the same
-  position against the bubble's bottom; the strip is reserved, and the pill moved into it,
-  under `(hover: none)` alone, so there the pill keeps its base placement and the controls may
-  cover the bubble's bottom. While its message is neither revealed nor hovered, `.msg-actions` is not a
-  hit target and keeps its box inside the `.message`: a tap where its buttons sit reaches what
-  lies under them, and the listener reveals the message through the tap on the item.
+  In the phone layout, `mobile.css` takes a `.message`'s `.msg-actions` out of the row's flow, so
+  the controls reserve no width beside the bubble: an unrevealed bubble's width is bounded only
+  by its own `max-width`. A revealed message and a hovered one alike reserve the strip at the
+  bubble's bottom, at a height `mobile.css` states once, overriding the `jobs.css` height by the
+  link order above, and show the controls inside the bubble, in that strip, at the bubble's
+  start edge, clear of `.convert-job-pill` at its end and of the bubble's content. Every revealed
+  or hovered bubble, its own and another sender's alike, widens to its `max-width`. The offsets
+  placing the controls read the row's padding and gap, the widths of `.todo-strip` and
+  `.avatar-wrap` and the bubble's `max-width` from custom properties `style.css` declares once on
+  `.message`. A resolved proposal card, which has no bubble, shows its controls clear of the
+  card's text. While its message is neither revealed nor hovered, `.msg-actions` takes
+  `pointer-events: none` and keeps its box inside the `.message`: a tap where its buttons sit
+  reaches what lies under them, and the listener reveals the message through the tap on the
+  item.
 - **Help guide threshold:** the help guide's own switch between anchored and stacked cards is a
   separate fact: 56.25em, the width that anchored cards need. `static/core.js` creates
   `window.helpAnchoredQuery` with `window.matchMedia('(min-width: 56.25em)')`, next to

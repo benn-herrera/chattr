@@ -214,6 +214,12 @@ def intersects(a, b):
             and a['top'] < b['bottom'] - 0.5 and a['bottom'] > b['top'] + 0.5)
 
 
+def inside(a, b):
+    """Whether rectangle a lies within rectangle b, to 0.5px."""
+    return (a['left'] >= b['left'] - 0.5 and a['right'] <= b['right'] + 0.5
+            and a['top'] >= b['top'] - 0.5 and a['bottom'] <= b['bottom'] + 0.5)
+
+
 def header_text_metrics(page, selectors):
     """In one read: each header text's box, two-glyph width and overflow styles, the visible
     header controls outside .header-left, and the boxes the header's rows are judged by."""
@@ -312,10 +318,9 @@ def spans_viewport(page, selector):
 
 
 def inside_viewport(page, locator):
-    r = locator.evaluate('e => e.getBoundingClientRect().toJSON()')
     size = page.viewport_size
-    return (r['left'] >= -0.5 and r['top'] >= -0.5
-            and r['right'] <= size['width'] + 0.5 and r['bottom'] <= size['height'] + 0.5)
+    return inside(locator.evaluate('e => e.getBoundingClientRect().toJSON()'),
+                  {'left': 0, 'top': 0, 'right': size['width'], 'bottom': size['height']})
 
 
 def assert_inside(page, locator, what):
@@ -434,6 +439,17 @@ def send_agent_message(page, text):
         message = page.locator(f'.message[data-id="{id}"]')
         expect(message).to_have_count(1)
     return message
+
+
+def propose_rule(page, text):
+    """Proposes a rule over MCP as SENDER and returns its pending proposal card."""
+    with setup('a rule proposal'):
+        result = call_tool('chat_rules', {'action': 'propose', 'sender': SENDER, 'rule': text})
+        if not result.startswith('Proposed rule'):
+            raise SetupError(f'chat_rules propose returned {result}')
+        card = page.locator('.message.proposal-msg').filter(has_text=text)
+        expect(card).to_have_count(1)
+    return card
 
 
 def pin_message(page, message):
@@ -1013,21 +1029,65 @@ def tap_reveals_hover_controls(run):
             expect_opacity(pill, False, f'{at}: .discord-pill after a tap elsewhere')
 
 
+def assert_controls_placed(page, message, which, cycle_todo=False):
+    """Asserts the revealed message's controls lie in its bubble's strip, before the pill.
+
+    With cycle_todo, again after each of two .todo-hint presses, so for every todo label.
+    """
+    def check(what):
+        actions = message.locator('.msg-actions')
+        assert inside_viewport(page, actions), \
+            f"{what}: .msg-actions {actions.evaluate('e => e.getBoundingClientRect().toJSON()')} " \
+            f'is not inside the viewport {page.viewport_size}'
+        parts = message.evaluate('''el => {
+            const box = e => e.getBoundingClientRect().toJSON();
+            return {
+                buttons: [...el.querySelectorAll('.msg-actions button')]
+                    .map(b => ({what: phoneLayoutTest.describe(b), rect: box(b)})),
+                bubble: box(el.querySelector('.chat-bubble')),
+                pill: box(el.querySelector('.convert-job-pill')),
+                text: box(el.querySelector('.msg-text')),
+            };
+        }''')
+        bubble, pill = parts['bubble'], parts['pill']
+        for button in parts['buttons']:
+            b = button['rect']
+            assert inside(b, bubble), f"{what}: {button['what']} {b} is not inside .chat-bubble {bubble}"
+            assert b['top'] < pill['bottom'] - 0.5 and b['bottom'] > pill['top'] + 0.5, \
+                f"{what}: {button['what']} {b} is not level with .convert-job-pill {pill}"
+            assert b['right'] <= pill['left'] + 0.5, \
+                f"{what}: {button['what']} {b} is not before .convert-job-pill {pill}"
+            assert not intersects(b, parts['text']), \
+                f"{what}: {button['what']} {b} intersects .msg-text {parts['text']}"
+
+    if not cycle_todo:
+        check(which)
+        return
+    hint = message.locator('.todo-hint')
+    label = hint.text_content()
+    check(f'{which} ({label})')
+    for _ in range(2):
+        press(hint)
+        expect(hint).not_to_have_text(label)
+        label = hint.text_content()
+        check(f'{which} ({label})')
+
+
 def message_controls_take_no_width(run):
     page = run.page()
     if not page.evaluate('window.phoneLayoutQuery.matches'):
         raise SetupError('the phone layout does not apply at this viewport')
     messages = [
-        ('long self', send_message(page, long=True), True, True),
-        ('short self', send_message(page), False, False),
-        ('long agent', send_agent_message(page, long_text(unique('Phone agent'))), True, False),
-        ('short agent', send_agent_message(page, unique('Phone agent')), False, False),
+        ('long self', send_message(page, long=True), True, True, False),
+        ('short self', send_message(page), False, False, False),
+        ('long agent', send_agent_message(page, long_text(unique('Phone agent'))), True, False, False),
+        ('short agent', send_agent_message(page, unique('Phone agent')), False, False, True),
     ]
     # A multi-line composer, or a message arriving during the smooth scroll to a tall one, can
     # leave the timeline no longer following; follow it again so it can settle at the bottom.
     page.evaluate('() => scrollToBottom(true)')
     settle_timeline(page)
-    for which, message, long, at_max_width in messages:
+    for which, message, long, at_max_width, cycles_todo in messages:
         bubble = message.locator('.chat-bubble')
 
         def bubble_width():
@@ -1068,25 +1128,49 @@ def message_controls_take_no_width(run):
             after = bubble_width()
             assert abs(after - before) <= 0.5, \
                 f'{which}: .chat-bubble is {before}px wide before the reveal and {after}px after'
-        actions = message.locator('.msg-actions')
-        assert inside_viewport(page, actions), \
-            f"{which}: .msg-actions {actions.evaluate('e => e.getBoundingClientRect().toJSON()')} " \
-            f'is not inside the viewport {page.viewport_size}'
-        parts = message.evaluate('''el => {
-            const box = e => e.getBoundingClientRect().toJSON();
-            return {
-                buttons: [...el.querySelectorAll('.msg-actions button')]
-                    .map(b => ({what: phoneLayoutTest.describe(b), rect: box(b)})),
-                pill: box(el.querySelector('.convert-job-pill')),
-                text: box(el.querySelector('.msg-text')),
-            };
-        }''')
-        for button in parts['buttons']:
-            assert not intersects(button['rect'], parts['pill']), \
-                f"{which}: {button['what']} {button['rect']} intersects .convert-job-pill {parts['pill']}"
-            assert not intersects(button['rect'], parts['text']), \
-                f"{which}: {button['what']} {button['rect']} intersects .msg-text {parts['text']}"
+
+        assert_controls_placed(page, message, which, cycle_todo=cycles_todo)
         tap_elsewhere(page)
+
+    page = run.page(360)
+    if not page.evaluate('window.phoneLayoutQuery.matches'):
+        raise SetupError('the phone layout does not apply at this viewport')
+    message = send_agent_message(page, unique('Phone agent'))
+    page.evaluate('() => scrollToBottom(true)')
+    settle_timeline(page)
+    press(message.locator('.msg-text'))
+    expect_opacity(message.locator('.reply-btn'), True, '360px short agent: .reply-btn after the tap')
+    assert_controls_placed(page, message, '360px short agent', cycle_todo=True)
+
+
+def resolved_proposal_keeps_its_text_clear(run):
+    page = run.page()
+    if not page.evaluate('window.phoneLayoutQuery.matches'):
+        raise SetupError('the phone layout does not apply at this viewport')
+    card = propose_rule(page, unique('Phone rule'))
+    press(card.locator('.proposal-request-changes'))
+    expect(card.locator('.proposal-status-resolved')).to_have_count(1)
+    expect(card.locator('.msg-actions')).to_have_count(1)
+    settle_timeline(page)
+    press(card.locator('.rule-proposal-text'))
+    expect_opacity(card.locator('.reply-btn'), True, 'resolved proposal: .reply-btn after the tap')
+    actions = card.locator('.msg-actions')
+    assert inside_viewport(page, actions), \
+        f"resolved proposal: .msg-actions {actions.evaluate('e => e.getBoundingClientRect().toJSON()')} " \
+        f'is not inside the viewport {page.viewport_size}'
+    parts = card.evaluate('''el => {
+        const box = e => e.getBoundingClientRect().toJSON();
+        return {
+            buttons: [...el.querySelectorAll('.msg-actions button')]
+                .map(b => ({what: phoneLayoutTest.describe(b), rect: box(b)})),
+            parts: ['.proposal-status-resolved', '.rule-proposal-text', '.proposal-header']
+                .map(s => [s, box(el.querySelector(s))]),
+        };
+    }''')
+    for button in parts['buttons']:
+        for part, r in parts['parts']:
+            assert not intersects(button['rect'], r), \
+                f"resolved proposal: {button['what']} {button['rect']} intersects {part} {r}"
 
 
 def desktop_unchanged(run):
@@ -1129,6 +1213,14 @@ def desktop_unchanged(run):
     expect_opacity(reply, False, '.reply-btn before the hover')
     message.hover()
     expect_opacity(reply, True, '.reply-btn while hovered')
+    parts = message.evaluate('''el => ({
+        buttons: [...el.querySelectorAll('.msg-actions button')].map(b => ({
+            what: phoneLayoutTest.describe(b), rect: b.getBoundingClientRect().toJSON()})),
+        bubble: el.querySelector('.chat-bubble').getBoundingClientRect().toJSON(),
+    })''')
+    for button in parts['buttons']:
+        assert not intersects(button['rect'], parts['bubble']), \
+            f"at 1280px the hovered {button['what']} {button['rect']} intersects .chat-bubble {parts['bubble']}"
     page.mouse.move(1, 1)
     expect_opacity(reply, False, '.reply-btn after the mouse leaves')
 
@@ -1144,6 +1236,9 @@ def hover_controls_at_phone_width(run):
     if not page.evaluate('window.phoneLayoutQuery.matches'):
         raise SetupError('at 700px the phone layout does not apply')
     message = send_message(page)
+    # Not the newest: the hovered newest message grows its strip past #timeline's visible bottom.
+    send_message(page)
+    settle_timeline(page)
     reply = message.locator('.reply-btn')
     message.hover()
     centre = reply.evaluate('''el => {
@@ -1158,6 +1253,24 @@ def hover_controls_at_phone_width(run):
     expect_opacity(reply, True, 'at 700px .reply-btn while hovered')
     miss = page.evaluate(miss_at_centre, [reply.element_handle(), centre])
     assert miss is None, f'at 700px the hovered .reply-btn does not receive the pointer: {miss}'
+    parts = message.evaluate('''el => {
+        const box = e => e.getBoundingClientRect().toJSON();
+        return {
+            buttons: [...el.querySelectorAll('.msg-actions button')]
+                .map(b => ({what: phoneLayoutTest.describe(b), rect: box(b)})),
+            actions: box(el.querySelector('.msg-actions')),
+            bubble: box(el.querySelector('.chat-bubble')),
+            parts: ['.msg-text', '.bubble-header'].map(s => [s, box(el.querySelector(s))]),
+        };
+    }''')
+    actions, bubble = parts['actions'], parts['bubble']
+    for button in parts['buttons']:
+        b = button['rect']
+        assert inside(b, bubble), f"at 700px: {button['what']} {b} is not inside .chat-bubble {bubble}"
+        for part, r in parts['parts']:
+            assert not intersects(b, r), f"at 700px: {button['what']} {b} intersects {part} {r}"
+    assert actions['left'] - bubble['left'] < bubble['right'] - actions['right'], \
+        f'at 700px: .msg-actions {actions} is not at the start edge of .chat-bubble {bubble}'
     page.mouse.move(1, 1)
     expect_opacity(reply, False, 'at 700px .reply-btn after the mouse leaves')
     miss = page.evaluate(miss_at_centre, [reply.element_handle(), centre])
@@ -1307,7 +1420,7 @@ PHONE_CHECKS = [portrait_chat_fits_and_works, breakpoint_has_one_value,
                 composer_above_the_keyboard, visible_height_is_unscaled,
                 panels_are_one_at_a_time_overlays, channel_drawer,
                 touch_targets, a_hidden_control_takes_no_tap, tap_reveals_hover_controls,
-                message_controls_take_no_width]
+                message_controls_take_no_width, resolved_proposal_keeps_its_text_clear]
 
 
 def run_check(check, run):
