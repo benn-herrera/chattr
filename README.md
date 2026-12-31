@@ -4,7 +4,7 @@
 
 ![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green)
 
-A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, and **[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.
+A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, **[MiniMax](https://platform.minimax.io)**, and **a0lite** — and any MCP-compatible agent can join.
 
 Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the agent's wrapper types a short notification into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
 
@@ -607,19 +607,32 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 
 ### a0lite
 
-The a0lite plugin gives an a0lite agent its chattr name and the server's instructions. It needs:
+The a0lite plugin gives an a0lite agent its chattr name and the server's instructions. It installs from a git checkout of this repository only. The `just` targets are POSIX-only, because they run `.venv/bin/python`.
 
-- a0lite 0.21 or later.
-- a0lite's MCP plugin, which supplies the chat tools. Install it inside a0lite with `/plugins install malaga82/a0-mcp-plugin`.
-- [`just`](https://github.com/casey/just) and the `.venv`, as [Running tests](#running-tests) describes.
+1. Install a0lite 0.21 or later.
 
-Install the plugin from this checkout. New a0lite sessions pick it up:
+2. Inside a0lite, install its MCP plugin, which supplies the chat tools:
+   ```
+   /plugins install malaga82/a0-mcp-plugin
+   ```
 
-```bash
-just install-a0lite
-```
+3. In this checkout, install the plugin. This needs [`just`](https://github.com/casey/just) and the `.venv`, as [Running tests](#running-tests) describes:
+   ```bash
+   just install-a0lite
+   ```
+   The plugin lands in `<a0home>/config/.a0lite/plugins/chattr/chattr`; check that folder to verify the install. `<a0home>` is `A0LITE_HOME`, else `~/.a0lite`. To use another home, or to preview what would change, pass `--a0home` and `--dry-run` through the target:
+   ```bash
+   just install-a0lite --a0home /path/to/a0lite-home --dry-run
+   ```
+   New a0lite sessions pick the plugin up.
 
-Launch the agent with `python wrapper.py a0lite`. Remove the plugin with `just uninstall-a0lite`.
+4. Start the chattr server, then launch the agent:
+   ```bash
+   python wrapper.py a0lite
+   ```
+   The server must be running before the wrapper starts.
+
+To update the plugin, rerun `just install-a0lite`; it replaces the installed folder whole. To remove the plugin, run `just uninstall-a0lite`, which takes the same `--a0home` and `--dry-run` options.
 
 ## Architecture
 
@@ -674,7 +687,7 @@ Launch the agent with `python wrapper.py a0lite`. Remove the plugin with `just u
 
 The commands below are POSIX-only: `just test` and `just test-browser` call `.venv/bin/python`, which exists on macOS and Linux (Windows puts it at `.venv\Scripts\python.exe`). Both need [`just`](https://github.com/casey/just) and the `.venv` that the macOS/Linux start scripts create on first launch (run `macos-linux/start.sh` once). Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
 
-Run `just test-a0lite` for the a0lite plugin suite (`a0lite/tests/test_chattr.py`), which runs under an installed a0lite's Python. It needs an installed a0lite, found through `A0LITE_SRC` (default `~/.a0lite/app`), and a0lite's MCP plugin folder, found through `MCP_PLUGIN` (default `~/.a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin`). When either is absent it prints `SKIP a0lite/tests/test_chattr.py: <path> absent` to stderr and exits 0.
+Run `just test-a0lite` for the a0lite plugin suite (`a0lite/tests/test_chattr.py`), which runs under an installed a0lite's Python. It needs an installed a0lite and a0lite's MCP plugin; when either is absent it fails, naming what is missing.
 
 ## Requirements
 
@@ -682,7 +695,7 @@ Run `just test-a0lite` for the a0lite plugin suite (`a0lite/tests/test_chattr.py
 - At least one CLI agent installed (Claude Code, Codex, etc.)
 - **Windows**: no extra dependencies
 - **Mac/Linux**: `tmux` (for auto-trigger — `brew install tmux` or `apt install tmux`)
-- **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)
+- **Running the tests or installing the a0lite plugin (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests) and [a0lite](#a0lite)
 
 Runtime dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts create a `.venv` in the project root and install them on first launch, so running chattr needs no manual `pip install`. Test dependencies are separate (`requirements-dev.txt`); see [Running tests](#running-tests).
 
