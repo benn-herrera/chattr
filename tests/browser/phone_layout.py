@@ -42,7 +42,7 @@ FORTY = 'Forty glyphs of room text, to fill a row'
 
 # Measurement helpers only; nothing in the page is replaced.
 INIT_SCRIPT = r"""
-localStorage.setItem('help_seen', '1');
+localStorage.setItem('chattr-help-seen', '1');
 window.phoneLayoutTest = {
     describe(el) {
         const id = el.id ? '#' + el.id : '';

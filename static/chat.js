@@ -4918,7 +4918,7 @@ function closeHelp() {
     if (el) el.remove();
     // Spotlights and SVG layer are inside help-guide, so they get removed too
     document.removeEventListener('keydown', _helpKeyHandler);
-    localStorage.setItem('help_seen', '1');
+    localStorage.setItem('chattr-help-seen', '1');
 }
 
 function _helpKeyHandler(e) {
@@ -4932,7 +4932,7 @@ window.closeHelp = closeHelp;
 
 // Auto-show on first visit
 function initHelpTour() {
-    if (!localStorage.getItem('help_seen')) {
+    if (!localStorage.getItem('chattr-help-seen')) {
         setTimeout(openHelp, 2500);
     }
 }

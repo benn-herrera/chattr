@@ -41,7 +41,7 @@ def main():
             page = browser.new_page(viewport={'width': 1280, 'height': 900})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.add_init_script("localStorage.setItem('help_seen', '1');")
+            page.add_init_script("localStorage.setItem('chattr-help-seen', '1');")
             refused_rename_is_explained(page, args.url)
             assert not errors, errors
             print('PASS refused_rename_is_explained', flush=True)
