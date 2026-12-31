@@ -316,7 +316,7 @@ The message *content* itself costs the same either way — you'd read those word
 **Example**: Reading 3 new messages costs about 150 tokens of overhead beyond the message content. Plus ~850 tokens of tool definitions sitting in your context window for the session (about 5% of a typical agent's system prompt).
 
 ### Token-overload minimization
-chattr is designed to keep coordination lightweight:
+This design keeps coordination lightweight:
 
 - `chat_read(sender=...)` auto-tracks a per-agent cursor — subsequent calls return only new messages, including any that arrived while the agent was working
 - `chat_resync(sender=...)` gives an explicit full refresh when you actually need it
@@ -678,7 +678,7 @@ The chat server and web UI are fully cross-platform (Python + browser).
 
 ## Security
 
-chattr is designed for **localhost use only** and includes several protections:
+The server is designed for **localhost use only** and includes several protections:
 
 - **Session token** — a random token is generated on each server start and injected into the web UI. All API and WebSocket requests must present this token.
 - **Loopback-only registration** — agent registration, deregistration, and heartbeat endpoints only accept connections from localhost, preventing remote agent impersonation.
