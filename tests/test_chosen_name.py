@@ -173,10 +173,10 @@ class WrapperChosenNameTests(unittest.TestCase):
 
     def command(self, script, *args):
         dirs = {}
-        for key in ("PATH", "HOME", "AGENTCHATTR_AGENT_CWD", "data"):
+        for key in ("PATH", "HOME", "CHATTR_AGENT_CWD", "data"):
             dirs[key] = self.tmp / f"run-{key.lower()}"
             dirs[key].mkdir(exist_ok=True)
-        env = {key: str(dirs[key]) for key in ("PATH", "HOME", "AGENTCHATTR_AGENT_CWD")}
+        env = {key: str(dirs[key]) for key in ("PATH", "HOME", "CHATTR_AGENT_CWD")}
         env["PYTHONUNBUFFERED"] = "1"
         argv = [sys.executable, str(ROOT / script), *args,
                 "--port", str(self.port), "--data-dir", str(dirs["data"])]

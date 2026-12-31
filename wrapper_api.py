@@ -43,7 +43,7 @@ def main():
     from agents import move_notes, take_notes
     from wrapper import RegistrationRefused, _refuse_launch, _register_instance, _reregistration
 
-    # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
+    # Apply CHATTR_* overrides (from CLI flags or env) BEFORE loading
     # config so the API wrapper connects to the same data_dir/ports as a
     # server launched with matching flags.
     apply_cli_overrides()

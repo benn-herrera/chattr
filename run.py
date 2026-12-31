@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description="Start agentchattr (web UI + MCP server).",
+        description="Start chattr (web UI + MCP server).",
         epilog="Flags override config.toml for this invocation. The same flags "
                "are also accepted by wrapper.py and wrapper_api.py so a launcher "
                "can isolate per-project instances by passing matching values to "
@@ -36,8 +36,8 @@ def _parse_args():
 
 
 def _log_level() -> str:
-    """How much the server console shows. Quiet unless AGENTCHATTR_LOG_LEVEL says otherwise."""
-    name = os.environ.get("AGENTCHATTR_LOG_LEVEL", "").strip().lower()
+    """How much the server console shows. Quiet unless CHATTR_LOG_LEVEL says otherwise."""
+    name = os.environ.get("CHATTR_LOG_LEVEL", "").strip().lower()
     return name if name in ("debug", "info", "warning", "error", "critical") else "warning"
 
 
@@ -149,7 +149,7 @@ def main():
     # --- Security: warn if binding to a non-localhost address ---
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(f"\n  !! SECURITY WARNING — binding to {host} !!")
-        print("  This exposes agentchattr to your local network.")
+        print("  This exposes chattr to your local network.")
         print()
         print("  Risks:")
         print("  - No TLS: traffic (including session token) is plaintext")
@@ -171,7 +171,7 @@ def main():
                 print("  Aborted.\n")
                 sys.exit(1)
 
-    print(f"\n  agentchattr")
+    print(f"\n  chattr")
     print(f"  Web UI:  http://{host}:{port}")
     print(f"  MCP HTTP: http://{host}:{http_port}/mcp  (Claude, Codex)")
     print(f"  MCP SSE:  http://{host}:{sse_port}/sse   (Gemini)")

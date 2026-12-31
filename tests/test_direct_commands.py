@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import app
 import wrapper
-from agents import AgentTrigger
+from agents import NOTIFICATION_TAG, AgentTrigger
 from test_unclear_tags import RoomTestCase
 
 
@@ -65,7 +65,7 @@ class WrapperTests(unittest.TestCase):
             watcher.start()
             self.assertTrue(done.wait(10))
             watcher.join(5)
-        self.assertTrue(typed[0].startswith("[agentchattr] mentioned in #dev"), typed[0])
+        self.assertTrue(typed[0].startswith(f"{NOTIFICATION_TAG} mentioned in #dev"), typed[0])
         self.assertIn("Reviewer", typed[0])
         self.assertTrue(typed[0].endswith("Be kind"), typed[0])
         self.assertEqual(typed[1], "/compact")

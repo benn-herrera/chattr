@@ -15,7 +15,7 @@ How it works:
   1. Starts the agent CLI in an interactive terminal.
   2. Watches the queue file in the background for @mentions from the chat room.
   3. When triggered, injects the mention notification line (agents.mention_line).
-  4. The agent reads the line as coming from agentchattr, not the user, as its MCP instructions say.
+  4. The agent reads the line as coming from chattr, not the user, as its MCP instructions say.
 """
 
 import json
@@ -31,7 +31,7 @@ from agents import NOTIFICATION_TAG, mention_line, move_notes, take_notes
 
 ROOT = Path(__file__).parent
 
-SERVER_NAME = "agentchattr"
+SERVER_NAME = "chattr"
 
 # Seconds before the first prompt is typed. Anything typed while the CLI is still starting is lost.
 CLI_START_TIME = 10
@@ -45,7 +45,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
                               *, token: str = "", http_key: str = "httpUrl") -> Path:
     """Write/merge a settings-style JSON file with nested mcpServers config.
 
-    Preserves existing servers in the file — only updates the agentchattr entry.
+    Preserves existing servers in the file — only updates the chattr entry.
 
     Gemini CLI 0.32+ expects:
       - "httpUrl" key (not "url") for streamable-http transport
@@ -95,7 +95,7 @@ def _read_project_mcp_servers(project_dir: Path) -> dict:
         try:
             data = json.loads(mcp_file.read_text("utf-8"))
             servers = data.get("mcpServers", {})
-            # Remove agentchattr — we'll add our own authenticated version
+            # Remove chattr — we'll add our own authenticated version
             servers.pop(SERVER_NAME, None)
             return servers
         except Exception:
@@ -119,7 +119,7 @@ def _write_claude_mcp_config(
     # Start with other project servers (e.g. unity-mcp)
     servers = dict(project_servers or {})
 
-    # Add agentchattr with bearer token for direct server auth
+    # Add chattr with bearer token for direct server auth
     entry: dict = {"type": "http", "url": url}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
@@ -203,12 +203,12 @@ def _resolve_mcp_inject(agent: str, agent_cfg: dict) -> dict:
     return {}
 
 
-_AGENT_OVERRIDE_PREFIX = "AGENTCHATTR_AGENT_"
+_AGENT_OVERRIDE_PREFIX = "CHATTR_AGENT_"
 _AGENT_OVERRIDE_ALLOWED = {"cwd", "mcp_settings_path"}
 
 
 def _apply_agent_env_overrides(agent_cfg: dict, environ) -> dict:
-    """Overlay AGENTCHATTR_AGENT_<KEY> env vars onto one agent's config.
+    """Overlay CHATTR_AGENT_<KEY> env vars onto one agent's config.
 
     Lets a per-project launcher scope a wrapper to one repo without editing the
     shared config.toml. Restricted to a whitelist so a committed project env
@@ -228,7 +228,7 @@ def _build_tmux_session_name(assigned_name: str, repo_slug: str) -> str:
     """tmux session name, repo-qualified when a repo slug is supplied.
 
     Each repo's server issues its own slot counter starting at 1, so the first
-    wrapper for an agent in ANY repo asks for `agentchattr-<agent>`. Since
+    wrapper for an agent in ANY repo asks for `chattr-<agent>`. Since
     wrapper_unix kills a pre-existing session of that name before creating its
     own, two repos evict each other. An opt-in slug keeps them distinct; unset,
     empty or whitespace-only leaves the name exactly as it was.
@@ -236,8 +236,8 @@ def _build_tmux_session_name(assigned_name: str, repo_slug: str) -> str:
     # tmux changes "." and ":" in session names, so we would never find ours again.
     slug = re.sub(r"[^\w-]+", "-", (repo_slug or "").strip())
     if slug:
-        return f"agentchattr-{slug}-{assigned_name}"
-    return f"agentchattr-{assigned_name}"
+        return f"chattr-{slug}-{assigned_name}"
+    return f"chattr-{assigned_name}"
 
 
 def _get_server_url(mcp_cfg: dict, transport: str) -> str:
@@ -674,7 +674,7 @@ def main():
 
     from config_loader import apply_cli_overrides, load_config
 
-    # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
+    # Apply CHATTR_* overrides (from CLI flags or env) BEFORE loading
     # config so the wrapper connects to the same data_dir/ports as a server
     # launched with matching flags.
     apply_cli_overrides()
@@ -987,7 +987,7 @@ def main():
             from wrapper_unix import get_activity_checker, run_agent
 
             unix_session_name = _build_tmux_session_name(
-                assigned_name, os.environ.get("AGENTCHATTR_REPO_SLUG", ""))
+                assigned_name, os.environ.get("CHATTR_REPO_SLUG", ""))
             _set_activity_checker(get_activity_checker(
                 unix_session_name, trigger_flag=_trigger_flag,
                 provider=_provider_from_command(command),

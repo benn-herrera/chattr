@@ -32,15 +32,15 @@ class ProxyEnvInjectTests(unittest.TestCase):
         self.assertIn("proxy_env", _PROXY_INJECT_MODES)
 
     def test_exports_proxy_url_and_name(self):
-        args, env, settings = self._apply({"mcp_inject": "proxy_env", "mcp_env_var": "AGENTCHATTR_MCP_URL",
-                                           "mcp_name_env_var": "AGENTCHATTR_NAME"})
+        args, env, settings = self._apply({"mcp_inject": "proxy_env", "mcp_env_var": "CHATTR_MCP_URL",
+                                           "mcp_name_env_var": "CHATTR_NAME"})
         self.assertEqual(args, [])
         self.assertIsNone(settings)
-        self.assertEqual(env, {"AGENTCHATTR_MCP_URL": PROXY, "AGENTCHATTR_NAME": "a0lite-2"})
+        self.assertEqual(env, {"CHATTR_MCP_URL": PROXY, "CHATTR_NAME": "a0lite-2"})
 
     def test_name_var_is_optional(self):
-        _, env, _ = self._apply({"mcp_inject": "proxy_env", "mcp_env_var": "AGENTCHATTR_MCP_URL"})
-        self.assertEqual(env, {"AGENTCHATTR_MCP_URL": PROXY})
+        _, env, _ = self._apply({"mcp_inject": "proxy_env", "mcp_env_var": "CHATTR_MCP_URL"})
+        self.assertEqual(env, {"CHATTR_MCP_URL": PROXY})
 
     def test_token_never_in_environment(self):
         _, env, _ = self._apply({"mcp_inject": "proxy_env", "mcp_env_var": "U", "mcp_name_env_var": "N"})

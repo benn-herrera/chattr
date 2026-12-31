@@ -7,15 +7,15 @@ Per-invocation overrides: the following environment variables, if set,
 override values from config.toml. This lets dotfiles/launcher layers run
 isolated instances per project without editing the repo's config file.
 
-  AGENTCHATTR_HOST            → server.host
-  AGENTCHATTR_DATA_DIR        → server.data_dir
-  AGENTCHATTR_PORT            → server.port           (int)
-  AGENTCHATTR_MCP_HTTP_PORT   → mcp.http_port         (int)
-  AGENTCHATTR_MCP_SSE_PORT    → mcp.sse_port          (int)
-  AGENTCHATTR_UPLOAD_DIR      → images.upload_dir
+  CHATTR_HOST            → server.host
+  CHATTR_DATA_DIR        → server.data_dir
+  CHATTR_PORT            → server.port           (int)
+  CHATTR_MCP_HTTP_PORT   → mcp.http_port         (int)
+  CHATTR_MCP_SSE_PORT    → mcp.sse_port          (int)
+  CHATTR_UPLOAD_DIR      → images.upload_dir
 
 Relative paths in env var overrides resolve against the current working
-directory (where the user invoked the command from), not agentchattr's
+directory (where the user invoked the command from), not chattr's
 install directory.
 """
 
@@ -29,22 +29,22 @@ ROOT = Path(__file__).parent
 
 # Mapping: env var name → (config section, key, kind); kind is "int", "path" or "str"
 _ENV_OVERRIDES = [
-    ("AGENTCHATTR_DATA_DIR",      "server", "data_dir",   "path"),
-    ("AGENTCHATTR_PORT",          "server", "port",       "int"),
-    ("AGENTCHATTR_MCP_HTTP_PORT", "mcp",    "http_port",  "int"),
-    ("AGENTCHATTR_MCP_SSE_PORT",  "mcp",    "sse_port",   "int"),
-    ("AGENTCHATTR_UPLOAD_DIR",    "images", "upload_dir", "path"),
-    ("AGENTCHATTR_HOST",          "server", "host",       "str"),
+    ("CHATTR_DATA_DIR",      "server", "data_dir",   "path"),
+    ("CHATTR_PORT",          "server", "port",       "int"),
+    ("CHATTR_MCP_HTTP_PORT", "mcp",    "http_port",  "int"),
+    ("CHATTR_MCP_SSE_PORT",  "mcp",    "sse_port",   "int"),
+    ("CHATTR_UPLOAD_DIR",    "images", "upload_dir", "path"),
+    ("CHATTR_HOST",          "server", "host",       "str"),
 ]
 
 # Mapping: CLI flag → env var (for apply_cli_overrides)
 CLI_OVERRIDE_FLAGS = [
-    ("--data-dir",      "AGENTCHATTR_DATA_DIR"),
-    ("--port",          "AGENTCHATTR_PORT"),
-    ("--mcp-http-port", "AGENTCHATTR_MCP_HTTP_PORT"),
-    ("--mcp-sse-port",  "AGENTCHATTR_MCP_SSE_PORT"),
-    ("--upload-dir",    "AGENTCHATTR_UPLOAD_DIR"),
-    ("--host",          "AGENTCHATTR_HOST"),
+    ("--data-dir",      "CHATTR_DATA_DIR"),
+    ("--port",          "CHATTR_PORT"),
+    ("--mcp-http-port", "CHATTR_MCP_HTTP_PORT"),
+    ("--mcp-sse-port",  "CHATTR_MCP_SSE_PORT"),
+    ("--upload-dir",    "CHATTR_UPLOAD_DIR"),
+    ("--host",          "CHATTR_HOST"),
 ]
 
 
@@ -58,7 +58,7 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
 
     Arguments after a literal `--` are treated as pass-through (e.g. for the
     agent CLI in wrapper.py) and are NOT scanned — `python wrapper.py claude
-    -- --port 9999` sets `--port 9999` on the agent, not on agentchattr.
+    -- --port 9999` sets `--port 9999` on the agent, not on chattr.
     """
     if argv is None:
         argv = sys.argv
@@ -85,7 +85,7 @@ def apply_cli_overrides(argv: list[str] | None = None) -> None:
 
 
 def _apply_env_overrides(config: dict) -> None:
-    """Apply AGENTCHATTR_* env vars to the config dict in-place."""
+    """Apply CHATTR_* env vars to the config dict in-place."""
     for env_var, section, key, kind in _ENV_OVERRIDES:
         raw = os.environ.get(env_var)
         if raw is None or raw == "":
@@ -98,7 +98,7 @@ def _apply_env_overrides(config: dict) -> None:
                 continue
         elif kind == "path":
             # Path values: resolve relative paths against current working dir,
-            # not against agentchattr's install directory.
+            # not against chattr's install directory.
             p = Path(raw)
             if not p.is_absolute():
                 p = (Path.cwd() / p).resolve()
@@ -116,7 +116,7 @@ def load_config(root: Path | None = None) -> dict:
     Only the [agents] section is merged — local entries are added alongside
     (not replacing) the agents defined in config.toml.
 
-    AGENTCHATTR_* environment variables override values from config.toml
+    CHATTR_* environment variables override values from config.toml
     (see module docstring for the list).
     """
     root = root or ROOT
