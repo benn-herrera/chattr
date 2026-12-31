@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- | --- |
 | P1 | landed | expert | shipped | a317b51eebbdb443b |  |
 | P2 | landed | mechanical | shipped | aa92d40760724563a |  |
-| P3 | dispatchable | mechanical | shipped |  |  |
+| P3 | landed | mechanical | shipped | a89384777fd041f8b |  |
 | P4 | dispatchable | mechanical | persistent |  |  |
 | P5 | dispatchable | expert | persistent |  |  |
 | PB | drafted | expert | persistent |  | Scope comes from ACTIVE_PLAN_REVIEW.md, which P5 writes |
