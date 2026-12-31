@@ -13,3 +13,14 @@ checkpoint gate: test, test-browser, devpro-check-plan
   one argument, and exits non-zero on failure.
 - Browser tests read the checkout's `config.toml` and `config.local.toml`; only data and uploads are isolated.
 - Test dependencies and setup are in `README.md` "Running tests".
+
+## Repository workflow
+
+- `origin` (`github.com/benn-herrera/chattr`) is the upstream. Work happens on `develop`.
+- To land work on `main`: merge `develop` into `main` with `git merge --no-ff develop`, switch back
+  to `develop`, rebase it onto `main`, and continue on `develop`. Landing is the one exception to
+  AGENTS.md *Shared working tree*: an agent may run its branch switches and rebase only while no
+  other agent is editing this working tree.
+- The live board runs from a separate clone at `../chattr-run`, checked out on `main` with the same
+  `origin`. Updating it is `git pull` in that clone, which picks up only what has been pushed to
+  `origin`'s `main`.
