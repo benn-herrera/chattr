@@ -123,3 +123,21 @@ mentions.
 
 chattr has no opencode harness. Its push route is not yet chosen.
 
+## Maintenance
+
+### Restoring convo history on restart takes a long time
+
+When there's long threads of chat history on multiple channels restarting the server takes a very
+long time during the conversation restoration process.
+
+### Homebrew tap installation
+
+We already have multiple products that can be installed via our [brew tap](https://github.com/benn-herrera/homebrew-tap).
+This project needs to be added to that set. This requires that the project: 
+
+- is refactored into a conformant python module
+  - standard sub-commands CLI design for running server and wrappers
+  - standard linting and formatting (see ../devpro/ for example)
+- stores data outside of the project directory. conversation data (~/.local/state/chattr/) and config data (~/.local/config/chattr/)
+- a0lite plugin installation will need to be automatic when running the harness wrapper to launch an a0lite session
+- see ../devpro/ for example of hosted homebrew-tap repo with utility targets surrounding it
