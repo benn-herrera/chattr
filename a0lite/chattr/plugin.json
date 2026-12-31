@@ -1,7 +1,7 @@
 {
   "name": "chattr/chattr",
   "title": "chattr",
-  "description": "agentchattr identity for a0lite: tells the model its chat name and the server's instructions, and keeps the chat out of sub-agents. The chat tools themselves come from the MCP plugin.",
+  "description": "chattr identity for a0lite: tells the model its chat name and the server's instructions, and keeps the chat out of sub-agents. The chat tools themselves come from the MCP plugin.",
   "version": "0.2.0",
   "a0lite": ">=0.21"
 }

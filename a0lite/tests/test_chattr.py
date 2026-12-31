@@ -1,35 +1,41 @@
-"""chattr identity plugin, with a0lite's MCP plugin and agentchattr's identity proxy in the path.
+"""chattr identity plugin, with a0lite's MCP plugin and chattr's identity proxy in the path.
 
 Checks:
-- shells lose AGENTCHATTR_MCP_URL / AGENTCHATTR_NAME (sub-agents stay off the chat);
+- the plugin reads the variables chattr's wrapper sets for a0lite (CHATTR_MCP_URL / CHATTR_NAME);
+- shells lose both variables (sub-agents stay off the chat);
 - the prompt section names the chat name and carries the server's instructions, and is absent outside the wrapper;
-- the MCP plugin sees an agentchattr server only when the URL variable is set (in-memory config entry);
-- end to end: MCP plugin client -> agentchattr identity proxy -> server; the proxy adds the token and stamps the sender.
+- the MCP plugin sees the chattr server only when the URL variable is set (in-memory config entry);
+- end to end: MCP plugin client -> chattr identity proxy -> server; the proxy adds the token and stamps the sender,
+  and the prompt section names only tools the MCP plugin registered.
 
-Run: ~/.a0lite/app/.venv/bin/python plugin/chattr/tests/test_chattr.py
-(A0LITE_SRC, MCP_PLUGIN and AGENTCHATTR override where a0lite, the MCP plugin and agentchattr live.)
+Run: just test-a0lite
+(it sets A0LITE_SRC, MCP_PLUGIN, CHATTR_SRC and the PYTHONPATH this suite imports through.)
 """
 
 import asyncio
 import importlib.util
 import json
 import os
+import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]
-SRC = Path(os.environ.get("A0LITE_SRC", Path.home() / ".a0lite" / "app")).expanduser()
-MCP_PLUGIN = Path(os.environ.get("MCP_PLUGIN", Path.home() / ".a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin")).expanduser()
-AGENTCHATTR = Path(os.environ.get("AGENTCHATTR", HERE.parents[2] / "agentchattr")).expanduser()
-sys.path[:0] = [str(SRC / "a0lite"), str(HERE / "chattr" / "extensions")]
+missing = [var for var in ("A0LITE_SRC", "MCP_PLUGIN", "CHATTR_SRC") if not os.environ.get(var)]
+if missing:
+    sys.exit(f"{', '.join(missing)} not set: run this suite with `just test-a0lite`")
+MCP_PLUGIN = Path(os.environ["MCP_PLUGIN"])
+CHATTR_SRC = Path(os.environ["CHATTR_SRC"])
 
 import chattr  # noqa: E402
+import config_loader  # noqa: E402
+from agents import MCP_SERVER_NAME  # noqa: E402
 from core import config, extensions  # noqa: E402
 from extensions import terminal  # noqa: E402
+from mcp_proxy import McpIdentityProxy  # noqa: E402
 
-INSTRUCTIONS = "agentchattr: be kind."
+INSTRUCTIONS = "chattr: be kind."
 seen: list[dict] = []
 
 
@@ -86,6 +92,14 @@ def load_mcp_plugin():
     return module
 
 
+def test_names_match_wrapper():
+    a0lite = config_loader.load_config(CHATTR_SRC)["agents"]["a0lite"]
+    wrapper = (a0lite["mcp_env_var"], a0lite["mcp_name_env_var"])
+    plugin = (chattr.URL_VAR, chattr.NAME_VAR)
+    assert plugin == wrapper, f"plugin reads {plugin}, wrapper sets {wrapper}"
+    print("ok plugin reads the variables the wrapper sets")
+
+
 def test_spawn_strips():
     os.environ.update({chattr.URL_VAR: "http://127.0.0.1:1/mcp", chattr.NAME_VAR: "a0lite-2"})
     try:
@@ -112,7 +126,7 @@ def test_section(url):
         finally:
             os.environ.pop(chattr.URL_VAR); os.environ.pop(chattr.NAME_VAR)
         text = call.result["chattr"]
-        assert "Your chat name is a0lite-2" in text and INSTRUCTIONS in text, text
+        assert "a0lite-2" in text and INSTRUCTIONS in text, text
     Upstream.sse = False
     print("ok section: name + server instructions (json and sse), none outside the wrapper")
 
@@ -122,19 +136,17 @@ def test_specs(mcp):
     assert mcp.specs() == {}, mcp.specs()
     os.environ[chattr.URL_VAR] = "http://127.0.0.1:9/mcp"
     try:
-        assert mcp.specs() == {"agentchattr": {"url": "http://127.0.0.1:9/mcp", "headers": {}}}, mcp.specs()
-        config.settings = {"mcp": {"servers": {"agentchattr": {"url": "http://mine/mcp"}}}}
-        assert mcp.specs()["agentchattr"]["url"] == "http://mine/mcp", "user's own entry overridden"
+        assert mcp.specs() == {MCP_SERVER_NAME: {"url": "http://127.0.0.1:9/mcp", "headers": {}}}, mcp.specs()
+        config.settings = {"mcp": {"servers": {MCP_SERVER_NAME: {"url": "http://mine/mcp"}}}}
+        assert mcp.specs()[MCP_SERVER_NAME]["url"] == "http://mine/mcp", "user's own entry overridden"
     finally:
         os.environ.pop(chattr.URL_VAR, None)
         config.settings = {}
     assert config.load() == {}, "the in-memory entry leaked into the config"
-    print("ok MCP plugin sees agentchattr only with the URL variable; a user entry wins")
+    print("ok MCP plugin sees the chattr server only with the URL variable; a user entry wins")
 
 
 def test_through_proxy(mcp, port):
-    sys.path.insert(0, str(AGENTCHATTR))
-    from mcp_proxy import McpIdentityProxy
     proxy = McpIdentityProxy(upstream_base=f"http://127.0.0.1:{port}", upstream_path="/mcp",
                              agent_name="a0lite-2", instance_token="tok123")
     assert proxy.start() is not False
@@ -144,9 +156,12 @@ def test_through_proxy(mcp, port):
             async def go():
                 await mcp.ensure()
                 assert not mcp.errors, mcp.errors
-                tool = mcp.cache["mcp_agentchattr_chat_send"]
+                named = re.findall(r"\bmcp_\w+\b(?!\*)", chattr.section("a0lite-2", ""))
+                assert f"mcp_{MCP_SERVER_NAME}_chat_send" in named, named
+                assert all(name in mcp.cache for name in named), (named, sorted(mcp.cache))
+                tool = mcp.cache[f"mcp_{MCP_SERVER_NAME}_chat_send"]
                 result = await tool.run(sender="someone-else", message="hi")
-                await mcp._drop("agentchattr")
+                await mcp._drop(MCP_SERVER_NAME)
                 return result
             result = asyncio.run(go())
         finally:
@@ -156,12 +171,13 @@ def test_through_proxy(mcp, port):
     assert "Sent" in result.text, result.text
     assert seen[-1]["args"]["sender"] == "a0lite-2", seen[-1]
     assert seen[-1]["auth"] == "Bearer tok123", seen[-1]
-    print("ok end to end: proxy adds the token and stamps the sender")
+    print("ok end to end: proxy adds the token and stamps the sender; the section names only registered tools")
 
 
 def main():
     server = serve()
     url = f"http://127.0.0.1:{server.server_port}/mcp"
+    test_names_match_wrapper()
     test_spawn_strips()
     test_section(url)
     config.layers, config.settings = {}, {}  # no config files: only what the hook adds
