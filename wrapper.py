@@ -27,11 +27,9 @@ import threading
 import time
 from pathlib import Path
 
-from agents import NOTIFICATION_TAG, mention_line, move_notes, take_notes
+from agents import MCP_SERVER_NAME, NOTIFICATION_TAG, mention_line, move_notes, take_notes
 
 ROOT = Path(__file__).parent
-
-SERVER_NAME = "chattr"
 
 # Seconds before the first prompt is typed. Anything typed while the CLI is still starting is lost.
 CLI_START_TIME = 10
@@ -74,7 +72,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
         entry = {"type": transport, "url": url, "trust": True}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
-    servers[SERVER_NAME] = entry
+    servers[MCP_SERVER_NAME] = entry
     existing["mcpServers"] = servers
 
     # Enable folder trust so ~/.gemini/trustedFolders.json is respected
@@ -96,7 +94,7 @@ def _read_project_mcp_servers(project_dir: Path) -> dict:
             data = json.loads(mcp_file.read_text("utf-8"))
             servers = data.get("mcpServers", {})
             # Remove chattr — we'll add our own authenticated version
-            servers.pop(SERVER_NAME, None)
+            servers.pop(MCP_SERVER_NAME, None)
             return servers
         except Exception:
             pass
@@ -123,7 +121,7 @@ def _write_claude_mcp_config(
     entry: dict = {"type": "http", "url": url}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
-    servers[SERVER_NAME] = entry
+    servers[MCP_SERVER_NAME] = entry
 
     payload = {"mcpServers": servers}
     config_file.write_text(json.dumps(payload, indent=2) + "\n", "utf-8")
@@ -352,14 +350,14 @@ def _apply_mcp_inject(
         entry: dict = {"type": "remote", "url": server_url, "enabled": True}
         if token:
             entry["headers"] = {"Authorization": f"Bearer {token}"}
-        payload = {"mcp": {SERVER_NAME: entry}}
+        payload = {"mcp": {MCP_SERVER_NAME: entry}}
         inject_env[env_var] = json.dumps(payload)
 
     elif mode == "proxy_flag":
         # Pass the proxy URL as CLI flags (e.g. codex -c ...)
         template = inject_cfg.get("mcp_proxy_flag_template",
                                   '-c mcp_servers.{server}.url="{url}"')
-        expanded = template.format(server=SERVER_NAME, url=proxy_url or "")
+        expanded = template.format(server=MCP_SERVER_NAME, url=proxy_url or "")
         launch_args = expanded.split()
 
     elif mode == "proxy_env":

@@ -561,8 +561,8 @@ Facts:
   after `start_watcher` (201), `strip_env=None` (202) and `pid_holder=None` (203).
   `wrapper_unix.py:211` is `    session_name = session_name or f"chattr-{agent}"`.
 - Its callers, from `git grep -n 'run_agent(' -- '*.py'`: `wrapper.py:1016`
-  (`run_agent(**run_kwargs)`, where `wrapper.py:1013–1014` (1012–1013 once B2a has deleted
-  `wrapper.py:34`) set
+  (`run_agent(**run_kwargs)`, where `wrapper.py:1013–1014` (1011–1012, with the call at 1014, once B2a has deleted
+  `wrapper.py:34` and the blank line after it) set
   `run_kwargs["session_name"] = unix_session_name` whenever `sys.platform != "win32"`, the only
   case that imports `wrapper_unix`), and `tests/test_identity_contract.py:376` and `:416`, each
   passing `session_name="chattr-claude-1"` by keyword. `tests/test_identity_contract.py:447` calls

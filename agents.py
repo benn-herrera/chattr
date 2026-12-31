@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 NOTE_MAX_AGE = 60 * 60
 COMMAND_MAX_AGE = 60  # "//clear" was meant for the session that was open then, not a later one
 NOTIFICATION_TAG = "[chattr]"  # opens every text a wrapper types into an agent's CLI, direct commands aside
+MCP_SERVER_NAME = "chattr"  # the name the wrapper registers the server under and the server announces
 
 
 def mention_line(places: list[str]) -> str:

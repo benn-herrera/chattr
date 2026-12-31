@@ -15,7 +15,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from agents import NOTIFICATION_TAG, mention_line
+from agents import MCP_SERVER_NAME, NOTIFICATION_TAG, mention_line
 from store import upload_name
 
 log = logging.getLogger(__name__)
@@ -950,7 +950,7 @@ _ALL_TOOLS = [
 
 def _create_server(port: int) -> FastMCP:
     server = FastMCP(
-        "chattr",
+        MCP_SERVER_NAME,
         host="127.0.0.1",
         port=port,
         log_level="ERROR",

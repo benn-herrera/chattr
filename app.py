@@ -48,9 +48,11 @@ ws_clients: set[WebSocket] = set()
 # --- Security: session token (set by configure()) ---
 session_token: str = ""
 
+DEFAULT_ROOM_TITLE = "chattr"
+
 # Room settings (persisted to data/settings.json)
 room_settings: dict = {
-    "title": "chattr",
+    "title": DEFAULT_ROOM_TITLE,
     # Shown beside the title, so several servers can be told apart without
     # renaming the product itself. "" hides it.
     "subtitle": "",
@@ -1405,7 +1407,7 @@ async def websocket_endpoint(websocket: WebSocket):
             elif event.get("type") == "update_settings":
                 new = event.get("data", {})
                 if "title" in new and isinstance(new["title"], str):
-                    room_settings["title"] = new["title"].strip() or "chattr"
+                    room_settings["title"] = new["title"].strip() or DEFAULT_ROOM_TITLE
                 apply_room_subtitle(new)
                 if "username" in new and isinstance(new["username"], str):
                     room_settings["username"] = new["username"].strip() or "user"
