@@ -11,7 +11,7 @@
 | B1a | landed | mechanical | shipped | a5c94de5a0154c961 |  |
 | B1b | landed | mechanical | persistent | abba119f1825479d1 |  |
 | B2a | landed | mechanical | shipped | a14719fabe77951aa |  |
-| B2b | dispatchable | mechanical | shipped |  |  |
+| B2b | landed | mechanical | shipped | abf6c85b0637fc5fc |  |
 | B3a | dispatchable | mechanical | shipped |  |  |
 | B3b | dispatchable | mechanical | shipped |  |  |
 | B4a | dispatchable | mechanical | shipped |  |  |

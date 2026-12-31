@@ -335,7 +335,7 @@ function _showSidebarRenameDialog(oldName) {
             window.ws.send(JSON.stringify({ type: 'channel_rename', old_name: oldName, new_name: newName }));
             if (window.activeChannel === oldName) {
                 window._setActiveChannel(newName);
-                localStorage.setItem('chattr-channel', newName);
+                localStorage.setItem(window.CHANNEL_KEY, newName);
                 Store.set('activeChannel', newName);
             }
         }
@@ -430,7 +430,7 @@ function switchChannel(name) {
     // Swap the sticky @-mention toggles to this channel's remembered set
     if (window._onChannelSwitchMentions) window._onChannelSwitchMentions(prevChannel, name);
     window.channelUnread[name] = 0;
-    localStorage.setItem('chattr-channel', name);
+    localStorage.setItem(window.CHANNEL_KEY, name);
     if (_isArchived(name)) _archiveExpanded = true;
     filterMessagesByChannel();
     renderChannelTabs();
@@ -574,7 +574,7 @@ function showChannelRenameDialog(oldName) {
             window.ws.send(JSON.stringify({ type: 'channel_rename', old_name: oldName, new_name: newName }));
             if (window.activeChannel === oldName) {
                 window._setActiveChannel(newName);
-                localStorage.setItem('chattr-channel', newName);
+                localStorage.setItem(window.CHANNEL_KEY, newName);
                 Store.set('activeChannel', newName);
             }
         }

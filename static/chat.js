@@ -17,28 +17,33 @@ let rules = [];  // array of rule objects from server
 // Sticky @-tags per channel: the agents you tagged last in a channel are tagged again
 // on your next untagged message there. Saved, so a reload keeps them.
 const CHANNEL_MENTIONS_KEY = 'chattr-channel-mentions';
+const CHANNEL_KEY = 'chattr-channel';
+const COLOR_OVERRIDES_KEY = 'chattr-color-overrides';
+const SOUNDS_KEY = 'chattr-sounds';
+const HELP_SEEN_KEY = 'chattr-help-seen';
 // Saved only when you tag or click a tag button; visiting a channel saves nothing.
 const _savedMentions = (() => {
     try { return JSON.parse(localStorage.getItem(CHANNEL_MENTIONS_KEY) || '{}') || {}; } catch (e) { return {}; }
 })();
 let _channelMentions = { ..._savedMentions };
-let activeMentions = new Set(_channelMentions[localStorage.getItem('chattr-channel') || 'general'] || []);
+let activeMentions = new Set(_channelMentions[localStorage.getItem(CHANNEL_KEY) || 'general'] || []);
 let _historyMentions = {};  // channel -> agents your newest loaded message there tagged
 let replyingTo = null;  // { id, sender, text } or null
 let unreadCount = 0;    // messages received while scrolled up
 let lastMessageDate = null;  // track date for dividers (general channel)
 let lastMessageDates = {};  // { channel: dateString } for per-channel dividers
 let soundEnabled = false;  // suppress sounds during initial history load
-let activeChannel = localStorage.getItem('chattr-channel') || 'general';
+let activeChannel = localStorage.getItem(CHANNEL_KEY) || 'general';
 let channelList = ['general'];
 let channelUnread = {};  // { channelName: count }
 let agentHats = {};  // { agent_name: svg_string }
 window.customRoles = [];  // saved custom roles from settings
-let colorOverrides = JSON.parse(localStorage.getItem('chattr-color-overrides') || '{}');
+let colorOverrides = JSON.parse(localStorage.getItem(COLOR_OVERRIDES_KEY) || '{}');
 let schedulesList = [];  // array of schedule objects from server
 
 // Expose globals that extracted modules (sessions.js, jobs.js) read via window.*
 // Using defineProperty so live values are always returned.
+window.CHANNEL_KEY = CHANNEL_KEY;
 Object.defineProperty(window, 'SESSION_TOKEN', { get() { return SESSION_TOKEN; } });
 Object.defineProperty(window, 'activeChannel', { get() { return activeChannel; } });
 Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } });
@@ -147,7 +152,7 @@ const SOUND_OPTIONS = [
 const DEFAULT_SOUND = 'soft-chime';
 const CROSS_CHANNEL_SOUND = 'pluck';
 const MENTION_SOUND = 'gentle-pop';
-let soundPrefs = JSON.parse(localStorage.getItem('chattr-sounds') || '{}');
+let soundPrefs = JSON.parse(localStorage.getItem(SOUNDS_KEY) || '{}');
 const soundCache = {};
 
 function playSound(soundName) {
@@ -219,7 +224,7 @@ function buildSoundSettings() {
         select.addEventListener('change', () => {
             const val = select.value;
             soundPrefs[name] = val;
-            localStorage.setItem('chattr-sounds', JSON.stringify(soundPrefs));
+            localStorage.setItem(SOUNDS_KEY, JSON.stringify(soundPrefs));
             if (val && val !== 'none') {
                 if (!soundCache[val]) soundCache[val] = new Audio(`/static/sounds/${val}.mp3`);
                 soundCache[val].currentTime = 0;
@@ -896,7 +901,7 @@ function handleServerEvent(event) {
         // Update active channel if we were on the renamed one
         if (activeChannel === event.old_name) {
             activeChannel = event.new_name;
-            localStorage.setItem('chattr-channel', event.new_name);
+            localStorage.setItem(CHANNEL_KEY, event.new_name);
             Store.set('activeChannel', event.new_name);
         }
         filterMessagesByChannel();
@@ -1921,7 +1926,7 @@ function showPillPopover(pillEl, opts) {
     // --- Color picker handlers ---
     const applyColorOverride = (color) => {
         colorOverrides[opts.name] = color;
-        localStorage.setItem('chattr-color-overrides', JSON.stringify(colorOverrides));
+        localStorage.setItem(COLOR_OVERRIDES_KEY, JSON.stringify(colorOverrides));
         // Update pill color
         const pillToUpdate = document.getElementById(`status-${opts.name}`);
         if (pillToUpdate) pillToUpdate.style.setProperty('--agent-color', color);
@@ -1964,7 +1969,7 @@ function showPillPopover(pillEl, opts) {
         resetBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             delete colorOverrides[opts.name];
-            localStorage.setItem('chattr-color-overrides', JSON.stringify(colorOverrides));
+            localStorage.setItem(COLOR_OVERRIDES_KEY, JSON.stringify(colorOverrides));
             const defaultColor = opts.color || '#888';
             const pillToUpdate = document.getElementById(`status-${opts.name}`);
             if (pillToUpdate) pillToUpdate.style.setProperty('--agent-color', defaultColor);
@@ -2263,7 +2268,7 @@ function applySettings(data) {
         if (!channelList.includes(activeChannel)) {
             activeChannel = 'general';
             window._onChannelSwitchMentions?.(null, 'general');
-            localStorage.setItem('chattr-channel', 'general');
+            localStorage.setItem(CHANNEL_KEY, 'general');
             Store.set('activeChannel', 'general');
             filterMessagesByChannel();
         }
@@ -4918,7 +4923,7 @@ function closeHelp() {
     if (el) el.remove();
     // Spotlights and SVG layer are inside help-guide, so they get removed too
     document.removeEventListener('keydown', _helpKeyHandler);
-    localStorage.setItem('chattr-help-seen', '1');
+    localStorage.setItem(HELP_SEEN_KEY, '1');
 }
 
 function _helpKeyHandler(e) {
@@ -4932,7 +4937,7 @@ window.closeHelp = closeHelp;
 
 // Auto-show on first visit
 function initHelpTour() {
-    if (!localStorage.getItem('chattr-help-seen')) {
+    if (!localStorage.getItem(HELP_SEEN_KEY)) {
         setTimeout(openHelp, 2500);
     }
 }
