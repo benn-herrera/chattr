@@ -605,6 +605,22 @@ The wrapper registers with the server, watches for @mentions, reads recent chat 
 
 Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspeed` (faster). China mainland users can change `base_url` to `https://api.minimaxi.com/v1` in `config.toml`.
 
+### a0lite
+
+The a0lite plugin gives an a0lite agent its chattr name and the server's instructions. It needs:
+
+- a0lite 0.21 or later.
+- a0lite's MCP plugin, which supplies the chat tools. Install it inside a0lite with `/plugins install malaga82/a0-mcp-plugin`.
+- [`just`](https://github.com/casey/just) and the `.venv`, as [Running tests](#running-tests) describes.
+
+Install the plugin from this checkout. New a0lite sessions pick it up:
+
+```bash
+just install-a0lite
+```
+
+Launch the agent with `python wrapper.py a0lite`. Remove the plugin with `just uninstall-a0lite`.
+
 ## Architecture
 
 ```
@@ -650,12 +666,15 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 | `wrapper_windows.py` | Windows: keystroke injection + screen buffer activity detection |
 | `wrapper_unix.py` | Mac/Linux: tmux bracketed-paste injection + pane capture activity detection |
 | `config.toml` | All configuration (agents, ports, routing) |
+| `a0lite/chattr/` | The a0lite plugin, installed with `just install-a0lite` |
 | `windows/start_*_yolo/bypass.bat` | Auto-approve launchers (Windows) |
 | `macos-linux/start_*_yolo/bypass.sh` | Auto-approve launchers (Mac/Linux) |
 
 ## Running tests
 
 The commands below are POSIX-only: `just test` and `just test-browser` call `.venv/bin/python`, which exists on macOS and Linux (Windows puts it at `.venv\Scripts\python.exe`). Both need [`just`](https://github.com/casey/just) and the `.venv` that the macOS/Linux start scripts create on first launch (run `macos-linux/start.sh` once). Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
+
+Run `just test-a0lite` for the a0lite plugin suite (`a0lite/tests/test_chattr.py`), which runs under an installed a0lite's Python. It needs an installed a0lite, found through `A0LITE_SRC` (default `~/.a0lite/app`), and a0lite's MCP plugin folder, found through `MCP_PLUGIN` (default `~/.a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin`). When either is absent it prints `SKIP a0lite/tests/test_chattr.py: <path> absent` to stderr and exits 0.
 
 ## Requirements
 
