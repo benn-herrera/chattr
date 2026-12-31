@@ -326,7 +326,7 @@ form, although `_parse_name` reads it as `(base, 1)`.
 
 ## Product name in stored state
 
-Every name the code gives to state that outlives a run begins with `chattr`:
+The code puts the product name, `chattr`, in these names of state that outlives a run:
 
 - the browser `localStorage` keys that the page's scripts read and write, each prefixed
   `chattr-`;
@@ -337,3 +337,6 @@ Every name the code gives to state that outlives a run begins with `chattr`:
   `chattr`;
 - the release archive that `build_release.py` writes, `chattr-<version>.zip`, whose top directory
   is `chattr-<version>`. `.gitignore` ignores `chattr-*.zip`.
+
+State named for what it holds, such as `settings.json` and `jobs.json` in the data directory,
+carries no product name.

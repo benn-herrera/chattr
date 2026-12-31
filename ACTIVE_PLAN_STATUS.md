@@ -9,7 +9,7 @@
 | P5 | landed | expert | persistent | a61af752bcb9b07d7 aa5b036fbedee3520 af04e6a62c3d3a87b a1f7f474514fb2620 a515753961a6b6b6e |  |
 | PB | landed | expert | persistent | a595f3a7ccfd65b7f a6bdbf027098d6794 a0ca176118872b8f8 |  |
 | B1a | landed | mechanical | shipped | a5c94de5a0154c961 |  |
-| B1b | dispatchable | mechanical | persistent |  |  |
+| B1b | landed | mechanical | persistent | abba119f1825479d1 |  |
 | B2a | dispatchable | mechanical | shipped |  |  |
 | B2b | dispatchable | mechanical | shipped |  |  |
 | B3a | dispatchable | mechanical | shipped |  |  |
