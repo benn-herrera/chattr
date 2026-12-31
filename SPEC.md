@@ -45,16 +45,14 @@ separate mobile site, no user-agent detection and no orientation-specific layout
 - **Back button:** opening a panel adds no browser-history entry, so the browser's back button and
   back gesture never close a panel; each panel closes from its own control.
 - **Header and composer:** the agent status indicators scroll horizontally on a row of their own
-  below the header's first row. The Discord link, the sender label and the keyboard-shortcut hint
-  are not shown.
+  below the header's first row. The sender label and the keyboard-shortcut hint are not shown.
 - **Touch targets:** in the phone layout every control a user taps has a hit area at least 44 by 44
   CSS pixels.
 - **Controls revealed on hover:** on a device that cannot hover, at any width, every control the
   desktop page reveals on hover is reachable by touch. Most appear when the user taps their item
   and hide when the user taps elsewhere: a message's actions, its copy button, its convert-to-job
   button, its choose-a-role button and the copy buttons of its code blocks; a job message's
-  actions; a channel's row actions; and, outside the phone layout, the header's Discord link, whose
-  item is the header's logo and title. The channel bar's add-channel button and a custom role's
+  actions; and a channel's row actions. The channel bar's add-channel button and a custom role's
   delete button in the role picker show at all times instead, because a tap on their item already
   switches the channel or picks the role. A long press keeps the browser's own text selection and
   context menu.
@@ -62,7 +60,7 @@ separate mobile site, no user-agent detection and no orientation-specific layout
 ## Server bind address
 
 The server listens on the host that `server.host` in `config.toml` names. The `--host <address>`
-option of `run.py`, or the environment variable `AGENTCHATTR_HOST`, replaces that host for one
+option of `run.py`, or the environment variable `CHATTR_HOST`, replaces that host for one
 invocation. An empty value, passed to the option or set in the variable, is ignored as if it were
 not given, so it replaces neither the configured host nor a value the other gives. Where both
 are given with a value, the option wins. The
@@ -145,10 +143,10 @@ set. The room shows no other text in place of an agent's name.
 ## Mention notifications
 
 When messages @mention an agent, its wrapper types one notification line into the agent's CLI:
-`[agentchattr] mentioned in `, followed by every place the agent was mentioned since its last
+`[chattr] mentioned in `, followed by every place the agent was mentioned since its last
 notification. A channel reads `#<channel>` and a job thread reads `job <id>`. The places come in
 the order they were first mentioned, each named once, separated by `, `, with ` and ` before the
-last: `[agentchattr] mentioned in #chattr-dev`, `[agentchattr] mentioned in #a, #b and job 12`.
+last: `[chattr] mentioned in #chattr-dev`, `[chattr] mentioned in #a, #b and job 12`.
 The wrapper appends the agent's role, as `ROLE: <role>`, when one is set. It appends the room's
 active rules, as `RULES: ...`, when there are any and they are due. They are due on
 three occasions:
@@ -157,14 +155,32 @@ three occasions:
 - every Nth notification, where N is the rules refresh interval set in the web UI, and 0 turns
   that periodic resend off.
 
-Every text the wrapper types into an agent's CLI starts with `[agentchattr] `, except a direct
+Every text the wrapper types into an agent's CLI starts with `[chattr] `, except a direct
 command, which is typed as given with nothing added before or after it. The tag marks the text as
 coming from the chat, not from someone at the agent's terminal. A notification that carries its
 own prompt text, such as a session turn, a "Design a session" request or a job-conversion request,
 is typed as the tag followed by that text, with the role and rules appended as above. A
-job-conversion request begins `[agentchattr] conversion request in #<channel>: `, followed by its
+job-conversion request begins `[chattr] conversion request in #<channel>: `, followed by its
 instruction. The chat server's MCP instructions tell the agent two things about tagged text. For a
 notification line, it reads each place with `chat_read` and replies where it was addressed. Any
 other tagged text is a request from the chat, which the agent treats as a message addressed to it,
 and which wins where it asks the agent to do something else with the latest message addressed to
 it, such as proposing it as a job.
+
+## Product name
+
+The product is named `chattr`, and that is the one name it presents.
+
+- **Page and room:** the web page's title is `chattr`, and so is the room title's default. A room
+  title set to an empty value becomes `chattr`.
+- **MCP server:** the chat server's MCP server is named `chattr`. So is the entry a wrapper writes
+  for that server into an agent's MCP configuration, which is the name the agent's chat tools are
+  listed under.
+- **Environment variables:** every environment variable through which `run.py`, `wrapper.py` and
+  `wrapper_api.py` take chattr's own settings begins `CHATTR_`. So does every variable the shipped
+  `config.toml` has a wrapper set for the agent it launches.
+- **tmux sessions:** on Mac and Linux, `wrapper.py` runs an agent in a tmux session named `chattr-`
+  followed by the agent's name. Where `CHATTR_REPO_SLUG` is set to a non-empty value, the slug and
+  a hyphen come between them, as `chattr-project-a-codex`.
+- **Links in the interface:** no link in the web UI leads to a site of the project chattr was
+  forked from, its community or its funding. The README credits that project.
