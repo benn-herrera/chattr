@@ -7,9 +7,10 @@ CHATTR_NAME to the instance's chat name. Outside the wrapper neither is set and 
 What is left for this plugin:
 - the MCP plugin's server entry "chattr" is added to this process's config, in memory only, when the URL is
   set (a static entry in config.json would show a failed server in every session the wrapper did not launch);
-- the system prompt names the model's chat name, so it recognises messages addressed to it, and carries
-  the server's own instructions (MCP tools-only clients drop them), once per chat so the prompt stays
-  cacheable;
+- the system prompt states the model's assigned chat name, the tool names and that the sender is filled in,
+  and carries the server's own instructions (MCP tools-only clients drop them), which say how and where to
+  reply; a section carrying them is kept for the rest of the chat so the prompt stays cacheable, and one
+  built without them (the fetch failed) serves that turn only;
 - shells the agent opens lose both variables, so sub-agents it launches do not join the chat as it.
 """
 
@@ -48,9 +49,9 @@ def server_instructions(url: str) -> str:
 
 def section(name: str, instructions: str) -> str:
     text = (f"You are connected to chattr, a shared chat with humans and other agents. Your chat name is {name}. "
-            f"Its tools are the mcp_{SERVER}_* tools (chat_send is mcp_{SERVER}_chat_send, and so on); the "
-            f"sender is filled in for you, so pass \"{name}\". When a message is addressed to you (@{name} or @all), "
-            f"answer with mcp_{SERVER}_chat_send in the same channel: nobody sees your terminal.")
+            f"It is assigned to you: use no other name and do not call chat_claim, whatever the instructions "
+            f"below say about names. Its tools are the mcp_{SERVER}_* tools (chat_send is mcp_{SERVER}_chat_send, "
+            f"and so on); the sender is filled in for you, so pass \"{name}\".")
     return text + ("\n\n" + instructions if instructions else "")
 
 
@@ -73,14 +74,16 @@ def chattr_section(call: Call) -> None:
     url = os.environ.get(URL_VAR, "")
     if not url:
         return
-    kept = chat.meta.get("chattr.section")
-    if not kept:
-        kept = section(os.environ.get(NAME_VAR) or "a0lite", server_instructions(url))
-        try:
-            chat.update("chattr.section", kept)
-        except Exception:
-            pass
-    call.result["chattr"] = kept
+    text = chat.meta.get("chattr.section")
+    if not text:
+        instructions = server_instructions(url)
+        text = section(os.environ.get(NAME_VAR) or "a0lite", instructions)
+        if instructions:
+            try:
+                chat.update("chattr.section", text)
+            except Exception:
+                pass
+    call.result["chattr"] = text
 
 
 @after("extensions.terminal.spawn")

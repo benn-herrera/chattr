@@ -17,6 +17,7 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -131,6 +132,36 @@ def test_section(url):
     print("ok section: name + server instructions (json and sse), none outside the wrapper")
 
 
+def test_section_kept_only_with_instructions(url):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        dead = f"http://127.0.0.1:{s.getsockname()[1]}/mcp"
+    chattr.chat.meta.pop("chattr.section", None)
+    os.environ[chattr.NAME_VAR] = "a0lite-2"
+    try:
+        os.environ[chattr.URL_VAR] = dead
+        call = FakeCall({})
+        chattr.chattr_section(call)
+        text = call.result["chattr"]
+        assert "a0lite-2" in text and INSTRUCTIONS not in text, text
+        assert "chattr.section" not in chattr.chat.meta, "kept a section built without the instructions"
+
+        os.environ[chattr.URL_VAR] = url
+        call = FakeCall({})
+        chattr.chattr_section(call)
+        assert INSTRUCTIONS in call.result["chattr"], call.result["chattr"]
+        assert INSTRUCTIONS in chattr.chat.meta.get("chattr.section", ""), "section with the instructions not kept"
+
+        os.environ[chattr.URL_VAR] = dead
+        call = FakeCall({})
+        chattr.chattr_section(call)
+        assert INSTRUCTIONS in call.result["chattr"], "kept section not served"
+    finally:
+        os.environ.pop(chattr.URL_VAR, None); os.environ.pop(chattr.NAME_VAR, None)
+        chattr.chat.meta.pop("chattr.section", None)
+    print("ok section kept only once it carries the server's instructions")
+
+
 def test_specs(mcp):
     os.environ.pop(chattr.URL_VAR, None)
     assert mcp.specs() == {}, mcp.specs()
@@ -180,6 +211,7 @@ def main():
     test_names_match_wrapper()
     test_spawn_strips()
     test_section(url)
+    test_section_kept_only_with_instructions(url)
     config.layers, config.settings = {}, {}  # no config files: only what the hook adds
     mcp = load_mcp_plugin()
     test_specs(mcp)
