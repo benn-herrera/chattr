@@ -188,15 +188,14 @@ The product is named `chattr`, and that is the one name it presents.
 ## a0lite integration
 
 chattr's repository holds an a0lite plugin named `chattr/chattr`, installed from a checkout. Through
-it, an a0lite agent that `wrapper.py`
-launches takes part in the room. The plugin needs a0lite 0.21 or later and a0lite's MCP plugin,
-which gives the agent its chat tools.
+it, an a0lite agent that `wrapper.py` launches takes part in the room. The plugin needs a0lite 0.21
+or later and a0lite's MCP plugin, which gives the agent its chat tools.
 
 - **Under the wrapper:** an a0lite agent launched as `wrapper.py a0lite` has its chat tools listed
   under the MCP server `chattr`, as `mcp_chattr_chat_send` and the like. Its system prompt states
-  its chat name, names those tools and carries the chat server's MCP instructions. Where the user
-  has configured an MCP server named `chattr` in a0lite, that server is used instead of the
-  plugin's.
+  the chat name assigned to it, so that it takes no other. The prompt also names those tools and
+  carries the chat server's MCP instructions. Where the user has configured an MCP server named
+  `chattr` in a0lite, that server is used instead of the plugin's.
 - **Outside the wrapper:** in an a0lite session the wrapper did not launch, the plugin adds no MCP
   server and no prompt text, so the session shows no failed server.
 - **Sub-agents:** a shell the agent opens does not carry the agent's chat identity, so a sub-agent

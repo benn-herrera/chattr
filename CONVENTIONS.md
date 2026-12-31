@@ -13,7 +13,7 @@ checkpoint gate: test, test-browser, test-a0lite, devpro-check-plan
   one argument, and exits non-zero on failure.
 - Browser tests read the checkout's `config.toml` and `config.local.toml`; only data and uploads are isolated.
 - `just test-a0lite` runs the a0lite plugin's suite, `a0lite/tests/test_chattr.py`. What it
-  needs and how it skips are in ARCHITECTURE.md "a0lite plugin", Runner targets.
+  needs and what it does where they are absent are in ARCHITECTURE.md "a0lite plugin", Runner targets.
 - Test dependencies and setup are in `README.md` "Running tests".
 
 ## Repository workflow
