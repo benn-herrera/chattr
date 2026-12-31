@@ -12,12 +12,10 @@ change that the design leaves to the plan. The user approves that change with th
   - P1 and P2 both edit `justfile`.
   - P3 documents the targets that P1 and P2 add.
   - P4 states in the contract documents what P1 and P2 land.
-- **Line numbers and counts** are as at HEAD e6ffee8. A re-run search agrees with the answer
-  stated here when it names the same files and symbols with the same number of hits. Where it does
-  not agree, the package stops before its first edit, and its report quotes both answers.
-- **The design is tracked with this plan.** `git status --porcelain` at e6ffee8 prints
-  `?? ACTIVE_DESIGN.md`. The dispatching session commits `ACTIVE_DESIGN.md` together with this
-  plan, before P1 is dispatched.
+- **Line numbers and counts** are as at 91c997b. Commits that touch only `ACTIVE_*` files do not
+  move them. A re-run search agrees with the answer stated here when it names the same files and
+  symbols with the same number of hits. Where it does not agree, the package stops before its
+  first edit, and its report quotes both answers.
 - **Pre-release:** the repository has no release tag. Every `agentchattr` name is replaced
   outright, with no shim, dual read or fallback to the old name.
 - **No package edits a status table.** No package creates or edits `ACTIVE_PLAN_STATUS.md`; the
@@ -29,7 +27,11 @@ change that the design leaves to the plan. The user approves that change with th
 - **Checkpoint gate:** until P5 lands, it is
   `checkpoint gate: test, test-browser, devpro-check-plan`, which CONVENTIONS.md binds today. From
   P5's landing on, it is the binding P5 writes, which adds `test-a0lite`. The dispatching session
-  runs the gate before a checkpoint commit, never between edits.
+  runs the gate before a checkpoint commit, never between edits. The checkpoint commits are these
+  three:
+  - P5's closing commit, which runs the new gate;
+  - the commit that closes P6 by adding the review;
+  - the commit that lands the plan.
 - **mempro-lite is out of scope.** No package reads or edits `/Users/benn/projects/mempro-lite`.
   Removing the plugin from that repository is handled separately.
 
@@ -128,12 +130,7 @@ Facts:
 
 - `command ls a0lite` lists `chattr` and `tests`; `a0lite/install.py` does not exist.
 - No installer to reuse is in this repository. `git grep -n copytree -- '*.py'` lists only
-  `build_release.py:70`, which copies the release archive's directories. a0lite's own
-  `/plugins install` takes a GitHub source and fetches `plugin.json` from the repository root
-  (`~/.a0lite/app/a0lite/extensions/github.py:61`).
-- a0lite runs an `install.py` it finds in a plugin folder
-  (`~/.a0lite/app/a0lite/extensions/plugins.py:229`). The installer therefore stays at
-  `a0lite/install.py`, outside `a0lite/chattr/`.
+  `build_release.py:70`, which copies the release archive's directories.
 - The installed copy today is `~/.a0lite/config/.a0lite/plugins/chattr/chattr`, and its
   `plugin.json` holds `"version": "2381829"`. No package runs the installer against the real
   `~/.a0lite`. The tests use only temporary `--a0home` directories.
@@ -151,7 +148,10 @@ set `version`. Then run `just test`. The install test must fail on its `version`
 the copied `plugin.json` still holding `0.2.0`. Then add the version stamp. The report quotes that
 failure.
 
-Done-line: `just test` passes.
+Done-line: `just test` passes. Two runs of the new recipes each exit 0 and print the path under
+`.devpro-temp/a0home` that they would change:
+- `just install-a0lite --dry-run --a0home .devpro-temp/a0home`
+- `just uninstall-a0lite --dry-run --a0home .devpro-temp/a0home`
 
 ## P3 README: installing the a0lite plugin, and its suite
 
@@ -241,12 +241,7 @@ problems, and both `diff` commands above print nothing.
 
 Lifetime: persistent. Rating: mechanical. Agent: devpro:prompt-engineer.
 
-Precondition: P4 landed, and the user approved this change with the plan. The change is a
-CONVENTIONS change, and a design carries no CONVENTIONS delta, so this plan carries it.
-
-The gate gains `just test-a0lite` because a change to `a0lite/` or to `mcp_proxy.py` breaks only
-that suite, and `just test` does not run it. The target skips by name where a0lite is absent, so
-the gate still passes on a machine without a0lite and says why.
+Precondition: P4 landed.
 
 Scope: `CONVENTIONS.md`.
 
@@ -262,20 +257,18 @@ Edits:
 - A new bullet goes before the last "## Tests" bullet, exactly as follows:
 
   ```markdown
-  - `just test-a0lite` runs the a0lite plugin's suite, `a0lite/tests/test_chattr.py`, under the
-    Python of an installed a0lite (`A0LITE_SRC`, default `~/.a0lite/app`). The suite also needs
-    a0lite's MCP plugin (`MCP_PLUGIN`, default
-    `~/.a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin`), and takes chattr's code from this
-    checkout, or from `CHATTR_SRC` where it is set. Where a0lite, its Python or the MCP plugin is
-    absent, the target prints a line naming the suite and the absent dependency and runs nothing;
-    it never skips silently.
+  - `just test-a0lite` runs the a0lite plugin's suite, `a0lite/tests/test_chattr.py`. What it
+    needs and how it skips are in ARCHITECTURE.md "a0lite plugin", Runner targets.
   ```
+
+The commit body states the reason for the gate change. A change to `a0lite/` or to `mcp_proxy.py`
+breaks only this suite, and `just test` does not run it. The target skips by name where a0lite is
+absent.
 
 Tests: none.
 
 Done-line: `git grep -n -F 'checkpoint gate:' -- CONVENTIONS.md` prints
-`CONVENTIONS.md:6:checkpoint gate: test, test-browser, test-a0lite, devpro-check-plan`, and
-`just devpro-check-plan` reports 0 problems.
+`CONVENTIONS.md:6:checkpoint gate: test, test-browser, test-a0lite, devpro-check-plan`.
 
 ## P6 Post-plan review
 
@@ -285,18 +278,20 @@ Precondition: P5 landed.
 
 The reviewers are given `SPEC.md`, `ARCHITECTURE.md`, `CONVENTIONS.md` and `ACTIVE_DESIGN.md`,
 not this plan. No `THESIS.md` exists. Each reviews
-`git diff $(git log --diff-filter=A --format=%h -1 -- ACTIVE_PLAN.md)..HEAD` over its files. The
-commit that added this plan also added the design and no reviewed file, so that range holds
-exactly the changes P1–P5 landed.
+`git diff $(git log --diff-filter=A --format=%h -1 -- ACTIVE_PLAN.md)..HEAD` over its files. That
+commit, 91c997b, added the design, this plan and its status table, and no reviewed file. So the
+range holds exactly the changes P1–P5 landed.
 
-- devpro:python-coder: `a0lite/`, `tests/test_a0lite_install.py`, `justfile`.
+- devpro:python-coder: `a0lite/`, `tests/test_a0lite_install.py`.
+- devpro:shell-dsl-coder: `justfile`.
 - devpro:architect: structure, and the project documents' claims about the code.
 - devpro:tech-writer: `README.md`.
-- devpro:prompt-engineer: `SPEC.md`, `ARCHITECTURE.md` and `CONVENTIONS.md`, and the
-  model-facing text in `a0lite/chattr/extensions/chattr.py`: `section`'s text and the
-  `plugin.json` description.
+- devpro:prompt-engineer: `SPEC.md`, `ARCHITECTURE.md` and `CONVENTIONS.md`, and the plugin's
+  model-facing text. That text is the prompt text `section` builds in
+  `a0lite/chattr/extensions/chattr.py`, and the `description` in `a0lite/chattr/plugin.json`.
 
-Each writes its review to `.devpro-temp/`. The dispatching session synthesizes them into
+Each writes its review to `.devpro-temp/P6-review-<agent>.md`, where `<agent>` is the agent's
+name without `devpro:`. The dispatching session synthesizes them into
 `ACTIVE_PLAN_REVIEW.md`, as the devpro development skill's `references/post-plan-review.md`
 states.
 
