@@ -20,6 +20,12 @@ SPEC.md "Web UI on a phone" needs these settled:
 - "the header" is used without a definition;
 - rationale and forward references move out of SPEC.md.
 
+### ARCHITECTURE.md has no section on the `proxy_env` mode or the identity proxy
+
+ARCHITECTURE.md describes neither `wrapper.py`'s `proxy_env` injection mode nor the identity proxy
+in `mcp_proxy.py`, which adds the instance token and stamps the sender. Its "a0lite plugin" section
+relies on both.
+
 ## Verification
 
 ### Verify the iOS visualViewport branch on a device
@@ -123,3 +129,60 @@ mentions.
 
 chattr has no opencode harness. Its push route is not yet chosen.
 
+### The a0lite prompt section keeps the old chat name after a rename
+
+When an agent is renamed mid-session, `wrapper.py` updates only the identity proxy's
+`agent_name`. The a0lite plugin's prompt section (`chattr_section` in
+`a0lite/chattr/extensions/chattr.py`) takes the name from `CHATTR_NAME`, set when the agent was
+launched, and keeps the section in `chat.meta` under `chattr.section` for the rest of the chat, so
+it goes on stating the old name.
+
+### The a0lite plugin swallows exceptions silently
+
+In `a0lite/chattr/extensions/chattr.py`, `server_instructions` returns `""` on any exception from
+the server fetch, and `chattr_section` discards any exception from `chat.update`; neither records
+the failure.
+
+### The a0lite plugin's version numbers carry no meaning
+
+`server_instructions` in `a0lite/chattr/extensions/chattr.py` sends `clientInfo.version` as a
+fixed `"0.2.0"`. `a0lite/install.py` replaces the `"version"` in the installed `plugin.json` with
+the checkout's commit at every install, so the `"version"` committed in
+`a0lite/chattr/plugin.json` is never read.
+
+### The a0lite installer copies git-ignored files under a clean version stamp
+
+`a0lite/install.py` copies `a0lite/chattr/` leaving out only `__pycache__`, so git-ignored files
+there, such as `.DS_Store`, are installed. The version stamp counts only `git status` changes,
+which leave out ignored files, so it reports such an install as clean.
+
+## Maintenance
+
+### Restoring convo history on restart takes a long time
+
+When there's long threads of chat history on multiple channels restarting the server takes a very
+long time during the conversation restoration process.
+
+### Homebrew tap installation
+
+We already have multiple products that can be installed via our [brew tap](https://github.com/benn-herrera/homebrew-tap).
+This project needs to be added to that set. This requires that the project: 
+
+- is refactored into a conformant python module
+  - standard sub-commands CLI design for running server and wrappers
+  - standard linting and formatting (see ../devpro/ for example)
+- stores data outside of the project directory. conversation data (~/.local/state/chattr/) and config data (~/.local/config/chattr/)
+- a0lite plugin installation will need to be automatic when running the harness wrapper to launch an a0lite session
+- see ../devpro/ for example of hosted homebrew-tap repo with utility targets surrounding it
+
+### The a0lite installer depends on a git checkout
+
+`a0lite/install.py` finds the plugin source from its own location (`CHECKOUT` is the parent of its
+folder) and stamps the version with git, so it runs only from a git checkout. SPEC.md "a0lite
+integration" states the plugin is "installed from a checkout". The Homebrew tap installation, with
+config and data outside the repository, has to replace both.
+
+### No runner target lints justfile recipe bodies
+
+No runner target runs a shell linter such as shellcheck over the recipe bodies in `justfile`, so no
+gate checks them.

@@ -174,8 +174,8 @@ The product is named `chattr`, and that is the one name it presents.
 - **Page and room:** the web page's title is `chattr`, and so is the room title's default. A room
   title set to an empty value becomes `chattr`.
 - **MCP server:** the chat server's MCP server is named `chattr`. So is the entry a wrapper writes
-  for that server into an agent's MCP configuration, which is the name the agent's chat tools are
-  listed under.
+  for that server into an agent's MCP configuration, and so is the entry chattr's a0lite plugin adds
+  to a0lite's. That entry's name is the name the agent's chat tools are listed under.
 - **Environment variables:** every environment variable through which `run.py`, `wrapper.py` and
   `wrapper_api.py` take chattr's own settings begins `CHATTR_`. So does every variable the shipped
   `config.toml` has a wrapper set for the agent it launches.
@@ -184,3 +184,19 @@ The product is named `chattr`, and that is the one name it presents.
   a hyphen come between them, as `chattr-project-a-codex`.
 - **Links in the interface:** no link in the web UI leads to a site of the project chattr was
   forked from, its community or its funding. The README credits that project.
+
+## a0lite integration
+
+chattr's repository holds an a0lite plugin named `chattr/chattr`, installed from a checkout. Through
+it, an a0lite agent that `wrapper.py` launches takes part in the room. The plugin needs a0lite 0.21
+or later and a0lite's MCP plugin, which gives the agent its chat tools.
+
+- **Under the wrapper:** an a0lite agent launched as `wrapper.py a0lite` has its chat tools listed
+  under the MCP server `chattr`, as `mcp_chattr_chat_send` and the like. Its system prompt states
+  the chat name assigned to it, so that it takes no other. The prompt also names those tools and
+  carries the chat server's MCP instructions. Where the user has configured an MCP server named
+  `chattr` in a0lite, that server is used instead of the plugin's.
+- **Outside the wrapper:** in an a0lite session the wrapper did not launch, the plugin adds no MCP
+  server and no prompt text, so the session shows no failed server.
+- **Sub-agents:** a shell the agent opens does not carry the agent's chat identity, so a sub-agent
+  started from that shell does not join the room as the agent.
