@@ -194,21 +194,6 @@
     flex-shrink: 0;
 }
 
-.job-trash-btn {
-    background: none;
-    border: none;
-    color: var(--text-dim);
-    cursor: pointer;
-    padding: 2px 4px;
-    border-radius: 3px;
-    opacity: 0;
-    transition: all 0.15s;
-    flex-shrink: 0;
-}
-
-.job-card:hover .job-trash-btn { opacity: 0.6; }
-.job-trash-btn:hover { opacity: 1 !important; color: var(--danger); background: var(--danger-soft); }
-
 /* --- Archive drag-to-trash --- */
 
 .archive-selectable {
@@ -583,6 +568,12 @@ body.archive-no-select * {
     opacity: 1;
 }
 
+@media (hover: none) {
+    .job-msg.touch-revealed .job-msg-actions {
+        opacity: 1;
+    }
+}
+
 .job-msg-actions.confirming .job-msg-delete-label,
 .job-msg-actions.confirming .job-msg-confirm-yes,
 .job-msg-actions.confirming .job-msg-confirm-no {
@@ -793,6 +784,11 @@ body.archive-no-select * {
     gap: 6px;
 }
 
+.job-reply-target-row.hidden,
+.job-reply-target-clear.hidden {
+    display: none;
+}
+
 .job-reply-target-btn {
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
     background: color-mix(in srgb, var(--accent) 8%, var(--white-02));
@@ -842,6 +838,10 @@ body.archive-no-select * {
     color: var(--text);
     border-color: color-mix(in srgb, var(--text) 45%, var(--border));
     background: var(--white-06);
+}
+
+.job-reply-target-clear.hidden {
+    display: none;
 }
 
 .job-reply-target-prefix {
@@ -1053,6 +1053,12 @@ body.archive-no-select * {
 }
 
 .message:hover .convert-job-pill { opacity: 0.8; }
+/* On a phone the revealed pill would cover the sender row's time and #id: it moves to a strip
+   the revealed bubble reserves at its bottom. */
+@media (hover: none) {
+    .message.touch-revealed .chat-bubble { padding-bottom: 32px; }
+    .message.touch-revealed .convert-job-pill { opacity: 0.8; top: auto; bottom: 6px; }
+}
 .convert-job-pill:hover {
     opacity: 1 !important;
     color: var(--bubble-color, var(--text));

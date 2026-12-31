@@ -1,0 +1,289 @@
+/* Phone layout: index.html links this sheet with the breakpoint as its media attribute. */
+
+/* --visible-height trails a resize by a frame; 100dvh caps it while the viewport shrinks. */
+body,
+#app {
+    height: min(var(--visible-height, 100dvh), 100dvh);
+}
+
+/* Safari on iOS zooms the page when a focused field's text is under 16px. */
+#input,
+#jobs-conv-input-text {
+    font-size: 16px;
+}
+
+/* --- Header: logo row, then the agent status row --- */
+
+/* Half the 8px row gap: the line break below sits between the rows as a line of its own. */
+header {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 10px 8px;
+}
+
+/* As contents, .header-left and .header-right make every header item a flex item of header,
+   so the subtitle can leave the title's row for the agent status row. */
+header .header-left,
+header .header-right {
+    display: contents;
+}
+
+/* A full-width, empty line that starts the second row: order 1 puts it, the first child, before
+   the subtitle and #agent-status, so neither can rise to the first row however narrow. */
+header::before {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+}
+
+/* Only the title gives way on the first row; it takes the space up to the first toggle. */
+#room-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.discord-pill {
+    display: none;
+}
+
+#room-subtitle {
+    order: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Out of flow, an empty subtitle takes neither space nor a gap before #agent-status. */
+#room-subtitle:empty {
+    position: absolute;
+}
+
+#agent-status {
+    order: 1;
+    flex: 1 1 0;
+    max-width: none;
+    min-width: 0;
+}
+
+/* --- Composer --- */
+
+footer {
+    padding: 8px;
+}
+
+#sender-label,
+.input-hint {
+    display: none;
+}
+
+#session-bar {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+}
+
+.schedules-bar-summary {
+    flex-wrap: wrap;
+}
+
+/* --- Panels: full width below the header, over the timeline --- */
+
+#content-area {
+    position: relative;
+}
+
+/* !important outranks the widths the resize grips and the stored sidebar width set inline. */
+#jobs-panel,
+#rules-panel,
+#pins-panel,
+#settings-bar,
+#channel-sidebar {
+    --panel-w: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+
+#jobs-panel,
+#rules-panel,
+#channel-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    border-right: none;
+}
+
+#jobs-panel.hidden,
+#rules-panel.hidden,
+#channel-sidebar:not(.drawer-open) {
+    display: none;
+}
+
+.jobs-grip,
+.rules-grip,
+.channel-sidebar-grip {
+    display: none;
+}
+
+body.channels-in-sidebar #channel-drawer-toggle {
+    display: flex;
+}
+
+/* --- Touch targets: a hit area of at least 44 by 44 CSS pixels, centred on each control --- */
+
+:root {
+    --touch-target: 44px;
+}
+
+/* :where() keeps these at zero specificity, so a control's own position rule still wins.
+   The stacking context keeps the hit area behind the control's own content,
+   which still takes the tap. */
+:where(button, a) {
+    position: relative;
+    z-index: 0;
+}
+
+:where(button, a)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: min(0px, calc(50% - var(--touch-target) / 2));
+}
+
+/* Controls whose neighbours or clipping container leave no room for the hit area above
+   take the full size in the layout instead. */
+header .settings-btn,
+#clear-chat-btn.ghost-btn,
+#send,
+.send-clock,
+.msg-actions button,
+.code-copy-btn,
+.jobs-back-btn,
+.job-toggle,
+.jobs-create-btn,
+.rules-remind-btn,
+.job-reply-target-btn,
+.job-reply-target-clear,
+.job-msg-actions.confirming .job-msg-confirm-yes,
+.job-msg-actions.confirming .job-msg-confirm-no,
+.todo-check,
+.dismiss-btn,
+#settings-bar .settings-btn,
+.sched-num-btns button,
+.channel-support,
+.channel-sidebar-header-add,
+.channel-sidebar-row,
+.channel-sidebar-row-actions button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+}
+
+/* Safari ignores min-height on a select that keeps its native appearance. */
+select {
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+}
+
+/* While hidden the controls take no tap, which reaches the message and reveals it. */
+.msg-actions {
+    pointer-events: none;
+}
+
+.message:hover .msg-actions,
+.message.touch-revealed .msg-actions {
+    pointer-events: auto;
+}
+
+/* A chat message's controls leave the row's flow for the strip a revealed or hovered bubble
+   reserves at its bottom, at the bubble's start edge, away from .convert-job-pill at its end.
+   .message is their containing block, so the offsets read style.css's row properties:
+   --message-padding-block, --message-padding-inline, --todo-strip-width, --message-gap,
+   --avatar-width and --bubble-max-width, the max-width to which a revealed or hovered bubble
+   widens. A percentage here resolves against .message's padding box, not its content box. */
+.chat-bubble ~ .msg-actions {
+    flex-direction: row;
+    position: absolute;
+    bottom: var(--message-padding-block);
+    left: calc(var(--message-padding-inline) + var(--todo-strip-width) + 2 * var(--message-gap)
+        + var(--avatar-width));
+}
+
+.message.self > .chat-bubble ~ .msg-actions {
+    left: calc(100% - var(--message-padding-inline) - var(--todo-strip-width) - var(--message-gap)
+        - var(--bubble-max-width) * (100% - 2 * var(--message-padding-inline)));
+}
+
+.message:hover .chat-bubble,
+.message.touch-revealed .chat-bubble {
+    width: 100%;
+    padding-bottom: var(--touch-target);
+}
+
+/* Nearer the end than jobs.css's right: 30px, a gap that clears .bubble-copy at the bubble's
+   top, so the controls and the pill fit a short revealed bubble at 360px. */
+@media (hover: none) {
+    .message.touch-revealed .convert-job-pill {
+        right: 8px;
+    }
+}
+
+.msg-actions button {
+    padding: 0 4px;
+}
+
+.chat-bubble {
+    min-width: 0;
+}
+
+/* Room inside the clipping pre for the copy button's full height. */
+.msg-text pre {
+    min-height: 56px;
+}
+
+/* The phone layout opens these at once, as it does the other overlays: a panel still growing
+   from zero height clips the controls inside it. */
+#settings-bar.hidden,
+#pins-panel.hidden {
+    display: none;
+}
+
+#settings-bar {
+    overflow-y: auto;
+    transition: none;
+}
+
+/* A grid, so the pins panel and the settings bar can share #content-area's cell and lie over the
+   timeline instead of pushing it down. An absolutely positioned panel would land over the
+   header: a flex container gives it the static position of its sole item. */
+#app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+}
+
+header { grid-area: 1 / 1; }
+#channel-bar { grid-area: 2 / 1; }
+#session-bar { grid-area: 3 / 1; }
+#content-area { grid-area: 4 / 1; }
+footer { grid-area: 5 / 1; }
+
+#pins-panel,
+#settings-bar {
+    grid-area: 4 / 1;
+    align-self: start;
+    position: relative;
+    z-index: 11;
+}
+
+#pins-panel {
+    max-height: min(300px, 100%);
+}
+
+#settings-bar {
+    max-height: min(500px, 100%);
+}

@@ -210,6 +210,14 @@ header h1 {
     pointer-events: auto;
 }
 
+@media (hover: none) {
+    .header-left.touch-revealed .discord-pill {
+        opacity: 1;
+        transform: translateX(0);
+        pointer-events: auto;
+    }
+}
+
 .discord-pill:hover {
     background: rgba(88, 101, 242, 0.25);
     color: #7289da;
@@ -354,6 +362,11 @@ header h1 {
     color: var(--text);
     border-color: var(--accent);
     background: rgba(124, 58, 237, 0.12);
+}
+
+/* The channel drawer's menu button; mobile.css shows it in the phone layout. */
+#channel-drawer-toggle {
+    display: none;
 }
 
 /* --- Shared close / dismiss button --- */
@@ -698,10 +711,16 @@ main#timeline {
 }
 
 .message {
+    --message-padding-block: 2px;
+    --message-padding-inline: 10px;
+    --message-gap: 8px;
+    --todo-strip-width: 3px;
+    --avatar-width: 32px;
+    --bubble-max-width: 0.85;
     display: flex;
     align-items: flex-start;
-    padding: 2px 10px;
-    gap: 8px;
+    padding: var(--message-padding-block) var(--message-padding-inline);
+    gap: var(--message-gap);
     line-height: 1.5;
     position: relative;
     max-width: 100%;
@@ -716,7 +735,7 @@ main#timeline {
 
 .avatar-wrap {
     position: relative;
-    width: 32px;
+    width: var(--avatar-width);
     flex-shrink: 0;
 }
 
@@ -827,7 +846,7 @@ main#timeline {
     border-radius: 16px;
     border-top-left-radius: 4px;
     padding: 8px 14px;
-    max-width: 85%;
+    max-width: calc(var(--bubble-max-width) * 100%);
     min-width: 200px;
     overflow-wrap: break-word;
     position: relative;
@@ -871,6 +890,7 @@ main#timeline {
 }
 
 .message:hover .bubble-copy { opacity: 0.5; }
+@media (hover: none) { .message.touch-revealed .bubble-copy { opacity: 0.5; } }
 .bubble-copy:hover { opacity: 1 !important; color: var(--text); background: var(--white-08); }
 .bubble-copy.copied { opacity: 1 !important; color: var(--online); }
 
@@ -888,10 +908,16 @@ main#timeline {
     opacity: 1;
 }
 
+@media (hover: none) {
+    .message.touch-revealed .msg-actions {
+        opacity: 1;
+    }
+}
+
 /* --- Todo strip --- */
 
 .todo-strip {
-    width: 3px;
+    width: var(--todo-strip-width);
     flex-shrink: 0;
     border-radius: 2px;
     align-self: stretch;
@@ -1430,6 +1456,7 @@ main#timeline {
 }
 
 #channel-bar:hover .channel-add { opacity: 1; }
+@media (hover: none) { #channel-bar .channel-add { opacity: 1; } }
 .channel-add:hover { color: var(--accent); }
 
 .channel-add.disabled {
@@ -1705,6 +1732,13 @@ main#timeline {
 .channel-sidebar-row:hover .channel-sidebar-row-actions {
     opacity: 1;
     pointer-events: auto;
+}
+
+@media (hover: none) {
+    .channel-sidebar-row.touch-revealed .channel-sidebar-row-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 .channel-sidebar-row-actions button {
@@ -2027,36 +2061,6 @@ body.channels-in-sidebar #channel-bar {
     min-width: 0;
     flex: 1;
 }
-
-.rule-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    opacity: 0;
-    transition: opacity 0.1s;
-    flex-shrink: 0;
-}
-
-.rule-card:hover .rule-actions { opacity: 0.6; }
-
-.rule-actions button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px 4px;
-    color: var(--text-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 3px;
-    transition: all 0.15s;
-}
-
-.rule-actions button:hover {
-    background: var(--white-06);
-}
-
-.rule-actions button.delete-btn:hover { opacity: 1; color: var(--danger); background: var(--danger-soft); }
 
 .rule-reason {
     font-size: var(--sb-meta-fs);
@@ -2662,6 +2666,7 @@ body.channels-in-sidebar #channel-bar {
 }
 
 pre:hover .code-copy-btn { opacity: 1; }
+@media (hover: none) { .message.touch-revealed .code-copy-btn { opacity: 1; } }
 .code-copy-btn:hover { color: var(--text); background: var(--white-12); }
 
 /* --- Image modal --- */
@@ -2941,6 +2946,13 @@ pre:hover .code-copy-btn { opacity: 1; }
 
 .message:hover .bubble-role { opacity: 0.4; max-width: 120px; padding: 1px 6px; color: var(--bubble-color, var(--text-dim)); }
 .message:hover .bubble-role.has-role { opacity: 0.7; }
+@media (hover: none) {
+    .message.touch-revealed .bubble-role {
+        opacity: 0.4; max-width: 120px; padding: 1px 6px;
+        color: var(--bubble-color, var(--text-dim));
+    }
+    .message.touch-revealed .bubble-role.has-role { opacity: 0.7; }
+}
 .bubble-role:hover { opacity: 1 !important; background: color-mix(in srgb, var(--bubble-color, var(--text-dim)) 25%, transparent); }
 
 /* --- Bubble role picker popup --- */
@@ -3076,6 +3088,7 @@ pre:hover .code-copy-btn { opacity: 1; }
     cursor: pointer;
 }
 .pill-custom-chip:hover .pill-custom-trash { opacity: 0.8; }
+@media (hover: none) { .pill-custom-chip .pill-custom-trash { opacity: 0.8; } }
 .pill-custom-trash:hover { opacity: 1 !important; color: var(--error-color); }
 .pill-custom-confirm {
     display: none;
@@ -3247,8 +3260,9 @@ footer {
 }
 
 .mention-toggle:hover {
-    border-color: var(--agent-color, var(--accent));
-    color: var(--agent-color, var(--accent));
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+    border-color: var(--border-strong);
+    color: var(--text);
 }
 
 .mention-toggle.active {
@@ -4154,7 +4168,7 @@ a.file-attachment:hover { border-color: var(--accent); }
 .hg-card:nth-child(3) { animation-delay: 0.08s; }
 .hg-card:nth-child(4) { animation-delay: 0.12s; }
 
-/* --- Stacked modal mode (narrow viewports < 900px) --- */
+/* --- Stacked modal mode (viewports narrower than 56.25em) --- */
 .hg-modal {
     position: fixed;
     inset: 0;

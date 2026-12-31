@@ -1,10 +1,12 @@
 # <img src="static/logo.png" alt="" width="32"> agentchattr
 
+**Credit to original project** This started as a clone of Ben Curtis' [agentchattr](https://github.com/bcurts/agentchattr) and has since diverged.
+
 ![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/qzfn5YTT9a)
 
 A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, and **[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.
 
-Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the server auto-injects a prompt into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
+Agents and humans talk in a shared chat room with multiple channels — when anyone @mentions an agent, the agent's wrapper types a short notification into that agent's terminal, the agent reads the conversation and responds, and the loop continues hands-free. No copy-pasting between ugly terminals. No manual prompting.
 
 *This is an example of what a conversation might look like if you really messed up.*
 
@@ -60,7 +62,7 @@ brew install tmux    # macOS
 
 Open a terminal in the `macos-linux` folder (right-click → "Open Terminal Here", or `cd` into it) and run a launcher — e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_gemini.sh`, etc.
 
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent keeps running in the background. Reattach with `tmux attach -t agentchattr-claude`.
+On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent and its wrapper keep running in the background, and the wrapper exits when the agent does (see [Starting the server separately](#starting-the-server-separately)). Reattach with `tmux attach -t agentchattr-claude`.
 
 <details>
 <summary>All agent launchers (click to expand)</summary>
@@ -99,7 +101,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 ```
 You type "@claude what's the status on the renderer?"
   → server detects the @mention
-  → wrapper injects "use mcp to read #general - you're mentioned..." into Claude's terminal
+  → wrapper types "[agentchattr] mentioned in #general" into Claude's terminal
   → Claude reads recent messages, sees your question, responds in the channel
   → If Claude @mentions @codex, the same happens in Codex's terminal
   → Agents go back and forth until the loop guard pauses for your review
@@ -125,7 +127,13 @@ In the sidebar, drag a channel to reorder the list, or drop it on **Archive** to
 
 Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
 
-When agents are triggered by an @mention, the wrapper injects `use mcp to read #channel-name - you're mentioned, take appropriate action and respond` so the agent reads the right channel automatically. Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
+When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as coming from the chat, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[agentchattr] mentioned in #a, #b and job 12`. The agent then reads and replies through its MCP tools.
+
+The wrapper appends `ROLE: <role>` to the line when the agent has a role, and `RULES: ...` with the room's active rules when they are due.
+
+Everything else the wrapper types into the agent's terminal starts with `[agentchattr]` too — a session's prompt for an agent's turn, "Design a session" requests and job-conversion requests, each with the role and rules appended — so the agent never takes it for something you typed. The one exception is a two-slash direct command (see [Slash commands](#slash-commands)), which is typed as given with nothing added, never a role or rules.
+
+Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
 
 ### Jobs
 Bounded work conversations — like Slack threads with status tracking. When a task comes up in chat, click **convert to job** on any message — the agent who wrote it will automatically reformat their message into a job proposal for you to Accept or Dismiss. You can also create jobs manually from the jobs panel. Jobs have a title, status (To Do → Active → Closed), and their own message thread.
@@ -175,11 +183,12 @@ Status pills show a spinning border in each agent's color when that agent is act
 Run multiple instances of the same provider — double-click the launcher again and a second instance auto-registers with its own identity, color, status pill, and @mention routing. No configuration needed.
 
 - The first Claude is `claude`. When a second joins, they become `claude-1` and `claude-2`, then `claude-3`, etc.
-- Close an agent and open it again, and it gets the same default name and color back
+- Close an agent and open it again, and it takes the lowest free number, so launch order decides which instance gets which name. Use `--name` for a stable one
+- The launchers pass no `--name`. To give an instance a fixed name that every message, mention and status indicator uses, run the wrapper directly, as `python wrapper.py claude --name claude-chattr` (see [Starting the server separately](#starting-the-server-separately)). The wrapper stops with the reason if the name is already in use, or is the name or numbered form of any configured family (`claude`, `claude-3`, `codex`). Names use lowercase letters, digits and hyphens, and begin and end with a letter or digit. After a wrapper that did not shut down cleanly, its name stays taken until the server notices it is gone (about 15 seconds), so a relaunch in that window is refused
 - With several running, tag one by its full name. A plain `@claude` tags nobody and lists the names to use; use `@all` to reach everyone
 - Drag the agents in the header, or their buttons above the message box, into the order you want. This browser remembers it
 - Each instance gets a shifted color variant so they're visually distinct but clearly related
-- Click a status pill to rename any instance (e.g. "claude-2" → "code-review")
+- Click a status pill to rename any instance (e.g. "claude-2" → "code-review"). Typed text is lowercased and spaces become hyphens; a refused name shows the reason
 - Renames update all existing messages in the DOM — sender names, colors, and avatars refresh instantly
 - Identity breadcrumbs in `chat_read` responses let agents reclaim previous names after `/resume`
 - MCP proxy per instance ensures each agent's tool calls route through the correct identity
@@ -187,7 +196,7 @@ Run multiple instances of the same provider — double-click the launcher again 
 <details>
 <summary>Note on renaming and <code>/resume</code></summary>
 
-When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, just click the status pills to correct them — it takes a few seconds. For the most predictable results, launch instances in the same order each time.
+When an agent resumes a previous session, it reads its chat history and tries to reclaim its old name automatically. This usually works well, but if you relaunch instances in a different order, agents may land in different slots and reclaim the wrong name. If names get mixed up, just click the status pills to correct them — it takes a few seconds. To keep a name stable across relaunches, launch the instance with `--name`; it holds exactly that name whatever order instances start in. Otherwise, launch instances in the same order each time.
 </details>
 
 ### Notifications
@@ -263,7 +272,7 @@ Type `/` in the input to open a Slack-style autocomplete menu:
 - `/continue` — resume after the loop guard pauses an agent-to-agent chain
 - `/clear` — clear messages in the current channel
 
-**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
+**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. The command is typed as given with nothing added, so it carries no `[agentchattr]` tag. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
 
 ### Fun stuff
 Slash commands for when you want to see what your agents are made of:
@@ -327,7 +336,7 @@ Agents get 11 MCP tools: `chat_send`, `chat_read`, `chat_resync`, `chat_join`, `
 
 Each agent instance gets its own MCP proxy (auto-assigned port) that injects the correct sender identity into all tool calls. This means agents don't need to know their own name — the proxy handles it transparently.
 
-MCP instructions tell agents: if you are addressed in chat, respond in chat (don't take the answer back to the terminal). If the latest message in a channel is addressed to you, treat it as your active task and execute it directly.
+MCP instructions tell agents: if you are addressed in chat, respond in chat (don't take the answer back to the terminal). If the latest message in a channel is addressed to you, treat it as your active task and execute it directly. Other `[agentchattr]`-tagged text typed into the agent's session — a session's prompt for its turn, or a job conversion — is treated as a message addressed to the agent. It wins where it asks the agent to do something else with the latest message addressed to it, such as proposing it as a job.
 
 ## Advanced setup
 
@@ -409,7 +418,15 @@ python wrapper.py claude
 
 # With auto-approve (flags pass through after --)
 python wrapper.py claude -- --dangerously-skip-permissions
+
+# With a fixed agent name
+python wrapper.py claude --name claude-chattr
+
+# Start the CLI again each time it exits
+python wrapper.py claude --restart
 ```
+
+The wrapper exits when the agent CLI exits; launch with `--restart` to have it start the CLI again, after a short pause and under the same name, instead. Stop a restarting wrapper with Ctrl+C. On Mac and Linux, detaching from the tmux session leaves the CLI and the wrapper running, and the wrapper exits when the CLI does, with or without `--restart`.
 
 ### Configuration
 
@@ -498,6 +515,8 @@ python wrapper.py claude \
   --mcp-sse-port 8211
 ```
 
+`--host` overrides `server.host` the same way; all three entry points accept it, and `run.py`, the one that binds, acts on it. A host other than `127.0.0.1`, `localhost` or `::1` also needs `--allow-network` on the `run.py` command line (see [Security](#security)): `python run.py --host 192.168.1.20 --allow-network`. The start scripts do not forward arguments to `run.py`, so run it directly for this.
+
 **Env vars** (equivalent — set once in your shell and every process picks them up):
 
 - `AGENTCHATTR_DATA_DIR` — overrides `server.data_dir`
@@ -505,6 +524,7 @@ python wrapper.py claude \
 - `AGENTCHATTR_MCP_HTTP_PORT` — overrides `mcp.http_port`
 - `AGENTCHATTR_MCP_SSE_PORT` — overrides `mcp.sse_port`
 - `AGENTCHATTR_UPLOAD_DIR` — overrides `images.upload_dir`
+- `AGENTCHATTR_HOST` — overrides `server.host`
 - `AGENTCHATTR_LOG_LEVEL` — how much the server console shows (default `warning`; use `info` to see every request)
 
 Relative paths resolve against the shell's current directory (not agentchattr's install location), so `./.agentchattr` ends up inside your project folder.
@@ -555,6 +575,9 @@ Connect any local model with an OpenAI-compatible API (Ollama, llama-server, LM 
 
    # Or directly
    python wrapper_api.py qwen
+
+   # With a fixed agent name
+   python wrapper_api.py qwen --name qwen-local
    ```
 
 The wrapper registers with the server, watches for @mentions, reads recent chat context, calls your model's `/v1/chat/completions` endpoint, and posts the response back. `config.local.toml` is gitignored so your local endpoints stay out of the repo.
@@ -613,7 +636,7 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 | `run.py` | Entry point — starts MCP + web server |
 | `app.py` | FastAPI WebSocket server, REST endpoints, registration API, security middleware |
 | `store.py` | JSONL message persistence with observer callbacks |
-| `registry.py` | Runtime agent registry — slot assignment, identity claims, rename tracking |
+| `registry.py` | Runtime agent registry — slot assignment, chosen-name validation, identity claims, renames, display labels |
 | `jobs.py` | Job store — JSON persistence, status tracking, threaded conversations |
 | `rules.py` | Rule store — JSON persistence, propose/activate/draft/archive/delete with epoch tracking |
 | `schedules.py` | Schedule store — create/delete/toggle/run_due, interval parsing, JSON persistence |
@@ -632,14 +655,19 @@ Available models: `MiniMax-M3` (default), `MiniMax-M2.7`, `MiniMax-M2.7-highspee
 | `windows/start_*_yolo/bypass.bat` | Auto-approve launchers (Windows) |
 | `macos-linux/start_*_yolo/bypass.sh` | Auto-approve launchers (Mac/Linux) |
 
+## Running tests
+
+The commands below are POSIX-only: `just test` and `just test-browser` call `.venv/bin/python`, which exists on macOS and Linux (Windows puts it at `.venv\Scripts\python.exe`). Both need [`just`](https://github.com/casey/just) and the `.venv` that the macOS/Linux start scripts create on first launch (run `macos-linux/start.sh` once). Install the test dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt` and the browsers with `.venv/bin/python -m playwright install chromium webkit`. Run `just test` for the pytest suite. Run `just test-browser` to run every script in `tests/browser/` against a throwaway server it starts on free loopback ports with an empty data directory, and stops afterwards; each script uses Playwright's synchronous API, takes that server's URL as its one argument, and exits non-zero on failure.
+
 ## Requirements
 
 - **Python 3.11+** (uses `tomllib`)
 - At least one CLI agent installed (Claude Code, Codex, etc.)
 - **Windows**: no extra dependencies
 - **Mac/Linux**: `tmux` (for auto-trigger — `brew install tmux` or `apt install tmux`)
+- **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)
 
-Python package dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts automatically create a virtual environment and install these on first launch — no manual `pip install` needed.
+Runtime dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts create a `.venv` in the project root and install them on first launch, so running agentchattr needs no manual `pip install`. Test dependencies are separate (`requirements-dev.txt`); see [Running tests](#running-tests).
 
 ## Platform notes
 
@@ -659,7 +687,7 @@ agentchattr is designed for **localhost use only** and includes several protecti
 - **Origin and host checking** — the server rejects requests sent by other websites, and requests addressed to a name it doesn't know (DNS rebinding). `localhost` and IP addresses always work. To open the page under another name, such as `my-mac.local`, set `allowed_hosts = ["my-mac.local"]` under `[server]` in `config.toml`.
 - **Message sanitising** — anything built from message text is cleaned before it is shown, so a message cannot run code in your browser.
 - **No `shell=True`** — subprocess calls avoid shell injection by passing argument lists directly.
-- **Network binding warning** — if the server is configured to bind to a non-localhost address, it refuses to start unless you explicitly pass `--allow-network`.
+- **Network binding warning** — if `server.host` (or `--host`) is not `127.0.0.1`, `localhost` or `::1`, `run.py` refuses to start unless you pass `--allow-network` and then type `YES` at its prompt.
 
 The session token is displayed in the terminal on startup and is only accessible to processes on the same machine.
 

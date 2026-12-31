@@ -328,7 +328,7 @@ class SessionEngine:
         lines.append(f"IMPORTANT: You MUST respond using the 'chat_send' tool in the #{channel} channel. "
                       "The session flow is blocked until your message appears in the chat. "
                       "Do NOT respond only in your terminal.")
-        lines.append("Read recent messages in the channel for context (use 'chat_read' or 'mcp read'), "
+        lines.append("Read recent messages in the channel for context with chat_read, "
                       "then post your response. Stay focused on the session goal.")
 
         # Use double newlines to ensure separation in TUIs that might collapse single newlines

@@ -41,6 +41,7 @@ let schedulesList = [];  // array of schedule objects from server
 // Using defineProperty so live values are always returned.
 Object.defineProperty(window, 'SESSION_TOKEN', { get() { return SESSION_TOKEN; } });
 Object.defineProperty(window, 'activeChannel', { get() { return activeChannel; } });
+Object.defineProperty(window, 'replyingTo', { get() { return replyingTo; } });
 Object.defineProperty(window, 'channelList', { get() { return channelList; }, set(v) { channelList = v; } });
 Object.defineProperty(window, 'channelUnread', { get() { return channelUnread; }, set(v) { channelUnread = v; } });
 window._setActiveChannel = function(v) { activeChannel = v; };
@@ -302,6 +303,18 @@ function dismissUpdate(e, version) {
 
 // --- Init ---
 
+// Safari on iOS shrinks only the visual viewport for the on-screen keyboard, so the phone layout sizes
+// the page from it. Its height is divided by the pinch zoom's scale, so multiplying it back gives the
+// visible height in unscaled CSS px, which only the keyboard lowers.
+// A shrinking timeline keeps its scrollTop, so the newest message is pinned again.
+function syncVisibleHeight() {
+    if (!window.phoneLayoutQuery.matches) return;
+    const viewport = window.visualViewport;
+    document.documentElement.style.setProperty(
+        '--visible-height', viewport.height * viewport.scale + 'px');
+    if (autoScroll) scrollToBottom(true);
+}
+
 function init() {
     // Configure marked for chat-style rendering
     marked.setOptions({
@@ -325,6 +338,43 @@ function init() {
     Sessions.init();
     Channels.init();
     checkForUpdate();
+
+    window.visualViewport.addEventListener('resize', syncVisibleHeight);
+    syncVisibleHeight();
+    window.phoneLayoutQuery.addEventListener('change', (e) => {
+        if (e.matches) closeOtherPanels(null);
+    });
+
+    // Capture phase: a hidden control stays a hit target (except .msg-actions in the phone
+    // layout, which mobile.css removes from hit testing), so the first tap on one reveals its
+    // item and every later click handler, the control's and the item's, is kept from firing.
+    const hoverNoneQuery = window.matchMedia('(hover: none)');
+    document.addEventListener('click', (e) => {
+        if (!hoverNoneQuery.matches) return;
+        const item = e.target.closest('.message, .job-msg, .channel-sidebar-row, .header-left');
+        // Only the controls the item's hover rule hides: links and .decision-choice stay visible.
+        const hidden = item && (item.matches('.message')
+            ? '.msg-actions button, .convert-job-pill, .bubble-copy, .code-copy-btn'
+            : item.matches('.job-msg') ? '.job-msg-actions button' : null);
+        const control = hidden && !item.classList.contains('touch-revealed')
+            && e.target.closest(hidden);
+        // A revealed .message grows by the strip its convert-job pill sits in. Instant: a tap
+        // landing inside #timeline's smooth scroll leaves it short of the bottom.
+        const reveal = () => {
+            item.classList.add('touch-revealed');
+            if (autoScroll && item.matches('.message')) scrollToBottom(true);
+        };
+        if (control) {
+            reveal();
+            e.stopPropagation();
+            e.preventDefault();
+            return;
+        }
+        document.querySelectorAll('.touch-revealed').forEach(el => {
+            if (el !== item) el.classList.remove('touch-revealed');
+        });
+        if (item) reveal();
+    }, true);
 
     // Dismiss channel edit controls when clicking outside channel bar
     document.addEventListener('click', (e) => {
@@ -1718,8 +1768,8 @@ function showAgentNameModal(opts) {
         subtitleEl.textContent = `Current ID: @${opts.name}`;
     }
 
-    inputEl.value = opts.label;
-    inputEl.placeholder = opts.label;
+    inputEl.value = opts.name;
+    inputEl.placeholder = opts.name;
 
     // Remove old listeners by cloning
     const newCancel = cancelBtn.cloneNode(true);
@@ -1786,7 +1836,7 @@ function showPillPopover(pillEl, opts) {
         <div class="pill-popover-section">
             <label class="pill-popover-label">${opts.mode === 'pending' ? 'Name this agent' : 'Rename'}</label>
             <div class="pill-popover-rename-row">
-                <input type="text" class="pill-popover-input" value="${escapeHtml(opts.label)}" maxlength="24" spellcheck="false" />
+                <input type="text" class="pill-popover-input" value="${escapeHtml(opts.name)}" maxlength="24" spellcheck="false" />
                 <button class="pill-popover-confirm">${opts.mode === 'pending' ? 'Confirm' : 'Rename'}</button>
             </div>
         </div>
@@ -2264,6 +2314,7 @@ function applySettings(data) {
 }
 
 function toggleSettings() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('settings-bar');
     const bar = document.getElementById('settings-bar');
     bar.classList.toggle('hidden');
     document.getElementById('settings-toggle').classList.toggle('active', !bar.classList.contains('hidden'));
@@ -2412,6 +2463,8 @@ function showToast(message, type = 'info') {
         setTimeout(() => toast.remove(), 300);
     }, 4000);
 }
+
+Hub.on('rename_error', event => showToast(event.error, 'error'));
 
 // --- Export / Import ---
 
@@ -3058,7 +3111,10 @@ function startReply(msgId, event) {
     const sender = el.querySelector('.msg-sender')?.textContent?.trim() || '?';
     const text = el.dataset.rawText || el.querySelector('.msg-text')?.textContent || '';
     replyingTo = { id: msgId, sender, text };
+    // #reply-preview shortens #timeline; re-anchor before focus() opens a phone's keyboard.
+    const following = autoScroll;
     renderReplyPreview();
+    if (following) scrollToBottom();
 
     // Auto-activate mention chip for the replied-to sender, deactivate others
     const resolved = resolveAgent(sender.toLowerCase());
@@ -3369,6 +3425,7 @@ function handleDeleteBroadcast(ids) {
 }
 
 function togglePinsPanel() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('pins-panel');
     _preserveScroll(() => {
         const panel = document.getElementById('pins-panel');
         panel.classList.toggle('hidden');
@@ -3970,6 +4027,7 @@ function showScheduleConfirmation() {
 
 function toggleSchedulePopover(e) {
     if (e) e.stopPropagation();
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('schedule-popover');
     const pop = document.getElementById('schedule-popover');
     if (!pop) return;
     const opening = pop.classList.contains('hidden');
@@ -3990,6 +4048,39 @@ function toggleSchedulePopover(e) {
 function closeSchedulePopover() {
     const pop = document.getElementById('schedule-popover');
     if (pop) pop.classList.add('hidden');
+}
+
+// --- Phone layout overlays ---
+
+const PANEL_TOGGLES = {
+    'jobs-panel': 'jobs-toggle',
+    'rules-panel': 'rules-toggle',
+    'pins-panel': 'pins-toggle',
+    'settings-bar': 'settings-toggle',
+};
+
+/** Closes every open overlay but the one whose element id is `except` (null closes them all). */
+function closeOtherPanels(except) {
+    for (const [panel, toggle] of Object.entries(PANEL_TOGGLES)) {
+        if (panel === except) continue;
+        document.getElementById(panel).classList.add('hidden');
+        document.getElementById(toggle).classList.remove('active');
+    }
+    if (except !== 'channel-sidebar') setChannelDrawerOpen(false);
+    if (except !== 'schedule-popover') closeSchedulePopover();
+    if (except !== 'session-launcher-modal') document.getElementById('session-launcher-modal')?.remove();
+    // closeHelp focuses the job composer, which would raise the on-screen keyboard.
+    if (except !== 'help-guide' && _helpOpen) closeHelp();
+}
+
+function setChannelDrawerOpen(open) {
+    document.getElementById('channel-sidebar').classList.toggle('drawer-open', open);
+    document.getElementById('channel-drawer-toggle').classList.toggle('active', open);
+}
+
+function toggleChannelDrawer() {
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('channel-sidebar');
+    setChannelDrawerOpen(!document.getElementById('channel-sidebar').classList.contains('drawer-open'));
 }
 
 function stepNumInput(id, delta) {
@@ -4803,7 +4894,7 @@ function _helpResizeHandler() {
         if (!_helpOpen) return;
 
         // If viewport crossed the threshold, teardown and rebuild in the other mode
-        var shouldBeAnchored = window.innerWidth >= 900;
+        var shouldBeAnchored = window.helpAnchoredQuery.matches;
         if ((_helpMode === 'anchored') !== shouldBeAnchored) {
             closeHelp();
             openHelp();
@@ -4838,11 +4929,12 @@ var _helpMode = null; // 'anchored' or 'stacked'
 
 function openHelp() {
     closeHelp();
+    if (window.phoneLayoutQuery.matches) closeOtherPanels('help-guide');
     _helpOpen = true;
 
     var cardDefs = _helpCardDefs();
 
-    if (window.innerWidth >= 900) {
+    if (window.helpAnchoredQuery.matches) {
         _openHelpAnchored(cardDefs);
     } else {
         _openHelpStacked(cardDefs);
@@ -4870,6 +4962,8 @@ function _helpKeyHandler(e) {
 }
 
 window.toggleHelp = toggleHelp;
+window.setChannelDrawerOpen = setChannelDrawerOpen;
+window.toggleChannelDrawer = toggleChannelDrawer;
 window.closeHelp = closeHelp;
 
 // Auto-show on first visit

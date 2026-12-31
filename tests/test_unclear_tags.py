@@ -5,6 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 import app
 import mcp_bridge
 
@@ -35,6 +38,13 @@ class RoomTestCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def post_client(self, *routes):
+        """A client for a fresh app serving each (path, handler) pair as a POST route."""
+        api = FastAPI()
+        for path, handler in routes:
+            api.add_api_route(path, handler, methods=["POST"])
+        return TestClient(api)
+
     def start(self, *bases):
         for base in bases:
             app.registry.confirm_pending(app.registry.register(base)["name"])
@@ -59,7 +69,7 @@ class UnclearTagTests(RoomTestCase):
 
     def test_a_family_name_still_works_when_only_one_is_running(self):
         self.start("claude", "codex")
-        app.registry.rename("claude", "claude-prime", "Prime")
+        app.registry.rename("claude", "claude-prime")
         app.router.update_agents(["claude", "codex", *app.registry.get_all_names()])
         self.assertEqual(self.woken_by("@claude hello"), ["claude-prime"])
         self.assertEqual(self.notes(), [])

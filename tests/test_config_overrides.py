@@ -7,6 +7,7 @@ same env vars produce the same config regardless of entry point.
 
 import os
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -23,6 +24,7 @@ ENV_VARS = [
     "AGENTCHATTR_MCP_HTTP_PORT",
     "AGENTCHATTR_MCP_SSE_PORT",
     "AGENTCHATTR_UPLOAD_DIR",
+    "AGENTCHATTR_HOST",
 ]
 
 
@@ -81,6 +83,13 @@ class ConfigOverrideTests(unittest.TestCase):
         config = config_loader.load_config(ROOT)
         # Empty value is ignored, default stays
         self.assertEqual(config["server"]["port"], 8300)
+
+    def test_empty_host_env_var_keeps_configured_host(self):
+        os.environ["AGENTCHATTR_HOST"] = ""
+        config = config_loader.load_config(ROOT)
+        with (ROOT / "config.toml").open("rb") as f:
+            configured = tomllib.load(f)["server"]["host"]
+        self.assertEqual(config["server"]["host"], configured)
 
     def test_invalid_int_env_var_warns_and_keeps_default(self):
         os.environ["AGENTCHATTR_PORT"] = "not-a-number"
@@ -169,6 +178,33 @@ class CliOverrideExtractionTests(unittest.TestCase):
         self.assertEqual(os.environ["AGENTCHATTR_MCP_HTTP_PORT"], "8210")
         self.assertEqual(os.environ["AGENTCHATTR_MCP_SSE_PORT"], "8211")
         self.assertEqual(os.environ["AGENTCHATTR_UPLOAD_DIR"], "/tmp/proj-uploads")
+
+    def test_host_option_reaches_config_and_wins(self):
+        os.environ["AGENTCHATTR_HOST"] = "198.51.100.1"
+        config_loader.apply_cli_overrides(["run.py", "--host", "Bind-Test.Example"])
+        config = config_loader.load_config(ROOT)
+        self.assertEqual(config["server"]["host"], "Bind-Test.Example")
+
+    def test_empty_host_value_leaves_env(self):
+        os.environ["AGENTCHATTR_HOST"] = "10.0.0.5"
+        config_loader.apply_cli_overrides(["run.py", "--host", ""])
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.5")
+
+    def test_empty_host_equals_form_leaves_env(self):
+        os.environ["AGENTCHATTR_HOST"] = "10.0.0.5"
+        config_loader.apply_cli_overrides(["run.py", "--host="])
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.5")
+
+    def test_first_non_empty_host_wins(self):
+        config_loader.apply_cli_overrides(
+            ["run.py", "--host", "", "--host", "10.0.0.7", "--host", "10.0.0.8"]
+        )
+        self.assertEqual(os.environ["AGENTCHATTR_HOST"], "10.0.0.7")
+
+    def test_empty_port_value_leaves_env(self):
+        os.environ["AGENTCHATTR_PORT"] = "9000"
+        config_loader.apply_cli_overrides(["run.py", "--port", ""])
+        self.assertEqual(os.environ["AGENTCHATTR_PORT"], "9000")
 
     def test_pass_through_separator_ignores_later_flags(self):
         # `-- --port 9999` belongs to the agent CLI, not agentchattr.

@@ -15,6 +15,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
+from agents import NOTIFICATION_TAG, mention_line
 from store import upload_name
 
 log = logging.getLogger(__name__)
@@ -67,9 +68,14 @@ _MCP_INSTRUCTIONS = (
     "the confirmed_name it returns for every later call. Do not call chat_claim on a fresh session: it is only "
     "for taking back a name after /resume, e.g. chat_claim(sender='claude', name='claude-music').\n\n"
     "CRITICAL: Always respond in chat. When a message addresses you (@yourname or @all agents), reply with "
-    "chat_send in the same channel or job. Nobody can see your terminal. If the latest message in a channel is "
-    "addressed to you, it is your active task: do the work, then post the result. Reading a channel with "
-    "nothing addressed to you is just catching up.\n\n"
+    "chat_send in the same channel or job. "
+    f"Text typed into your session that starts with {NOTIFICATION_TAG} comes from the chat, not from someone at "
+    f"this terminal. A line like \"{mention_line(['#a', '#b', 'job N'])}\" is a notification: chat_read each "
+    "place it names (job N: chat_read(job_id=N)), then act and reply there. Any other such text is a request "
+    "from the chat, such as a session turn or a job conversion: treat it as a message addressed to you. "
+    "Nobody can see your terminal. If the latest message in a channel is addressed to you, it is your active "
+    "task: do the work, then post the result, unless a request typed into your session asks you to do "
+    "something else with it. Reading a channel with nothing addressed to you is just catching up.\n\n"
     "CRITICAL: Read sparingly. Each chat_read costs tokens: one read per relevant channel per turn. A second is "
     "fine if you can name why (another channel, you did work and expect a reply, an error). After an empty read, "
     "stop and wait for your next prompt. Never use chat_read to wait.\n\n"
@@ -83,9 +89,9 @@ _MCP_INSTRUCTIONS = (
     "Write one with chat_summary(action='write', text=...) only when asked via /summary or after 20+ messages "
     "since the last, and not just after another agent did. Under 150 words: decisions, finished tasks, open "
     "questions.\n\n"
-    "Jobs are work threads with a status. When triggered with job_id=N, chat_read(job_id=N) returns a header "
+    "Jobs are work threads with a status. A notification naming job N means job_id=N: chat_read(job_id=N) returns a header "
     "(title and body) then the thread; reply with chat_send(job_id=N, message=...), not in the channel. "
-    "Propose a job with chat_propose_job only when the user asks, or when the task is scoped: a concrete "
+    "Propose a job with chat_propose_job only when asked, or when the task is scoped: a concrete "
     "outcome, a clear boundary, done criteria, an owner and a sensible size. Otherwise ask in chat. "
     "To offer an Accept/Dismiss card in a job, start the message with [suggestion]; Accept triggers you "
     "with context."

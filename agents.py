@@ -11,6 +11,13 @@ log = logging.getLogger(__name__)
 # A note nobody picked up in this long is out of date, e.g. left by an agent closed last week.
 NOTE_MAX_AGE = 60 * 60
 COMMAND_MAX_AGE = 60  # "//clear" was meant for the session that was open then, not a later one
+NOTIFICATION_TAG = "[agentchattr]"  # opens every text a wrapper types into an agent's CLI, direct commands aside
+
+
+def mention_line(places: list[str]) -> str:
+    """The notification line typed into an agent's CLI for the places ("#dev", "job 3") it was mentioned in."""
+    named = places[0] if len(places) == 1 else f"{', '.join(places[:-1])} and {places[-1]}"
+    return f"{NOTIFICATION_TAG} mentioned in {named}"
 
 
 def take_notes(queue_file: Path) -> list[dict]:

@@ -8,6 +8,7 @@ it as permanently dead — while a *fresh* re-registration (e.g. Codex relaunch)
 still supersede the old token.
 """
 
+import json
 import sys
 import unittest
 import tempfile
@@ -76,6 +77,28 @@ class SessionReclaimTests(unittest.TestCase):
         self.assertIsNone(self.reg.resolve_token(old_tok),
                           "old token must stay stale once the name is freshly re-registered")
         self.assertIsNotNone(self.reg.resolve_token(new_tok))
+        # The evicted wrapper's plain re-registration takes the next server-assigned name.
+        self.assertEqual(self.reg.register("codex")["name"], "codex-2")
+        self.assertEqual(self.reg.resolve_token(new_tok)["name"], "codex-1")
+
+        with self.subTest("a chosen-name launch took the plain sleeper's number"):
+            sleeper_tok = self.reg.register("claude")["token"]
+            self.reg.deregister("claude", reclaimable=True)
+            chosen = self.reg.register("claude", name="claude-chattr")
+            self.assertEqual(self.reg.register("claude")["name"], "claude-2")
+            self.assertEqual(self.reg.get_instance("claude-chattr"),
+                             {k: v for k, v in chosen.items() if k != "token"})
+            self.assertIsNone(self.reg.resolve_token(sleeper_tok))
+
+    def test_a_chosen_name_sleeper_whose_number_was_taken_gets_its_name_back_by_asking(self):
+        tok = self.reg.register("claude", name="claude-chattr")["token"]
+        self.reg.deregister("claude-chattr", reclaimable=True)
+        fresh = self.reg.register("claude")
+        self.assertEqual((fresh["name"], fresh["slot"]), ("claude", 1))
+        self.assertIsNone(self.reg.resolve_token(tok))
+        again = self.reg.register("claude", name="claude-chattr")
+        self.assertEqual(again["name"], "claude-chattr")
+        self.assertEqual(sorted(self.reg.get_all_names()), ["claude-1", "claude-chattr"])
 
     def test_claim_recovers_reclaimable_identity(self):
         """chat_claim(sender='claude') after deregister recovers the identity."""
@@ -235,6 +258,70 @@ class SessionReclaimTests(unittest.TestCase):
         rb = reg2.resolve_token(tok_b)               # current 'claude' wrapper (B)
         self.assertIsNotNone(rb, "current live 'claude' (B) token must survive even if stale A resolved first")
         self.assertEqual(rb["name"], "claude")
+
+    def assert_holds_chosen_name(self, token):
+        self.assertIn("claude-chattr", self.reg.get_all_names())
+        self.assertEqual((self.reg.resolve_token(token) or {}).get("name"), "claude-chattr")
+
+    def test_a_chosen_name_survives_family_renumbering(self):
+        with self.subTest("chosen name first"):
+            chosen = self.reg.register("claude", name="claude-chattr")
+            self.assert_holds_chosen_name(chosen["token"])
+            plain = []
+            for _ in range(2):
+                plain.append(self.reg.register("claude")["name"])
+                self.assert_holds_chosen_name(chosen["token"])
+            self.reg.deregister(plain[0], reclaimable=True)
+            self.assert_holds_chosen_name(chosen["token"])
+            self.reg.deregister(plain[1])
+            self.assert_holds_chosen_name(chosen["token"])
+            self.reg.deregister("claude-chattr")
+
+        with self.subTest("plain name first"):
+            first = self.reg.register("claude")
+            chosen = self.reg.register("claude", name="claude-chattr")
+            self.assert_holds_chosen_name(chosen["token"])
+            self.assertEqual(self.reg.resolve_token(first["token"])["name"], "claude-1")
+            self.reg.deregister("claude-1")
+            self.assert_holds_chosen_name(chosen["token"])
+
+    def test_a_refused_chosen_name_changes_nothing(self):
+        live = self.reg.register("claude", name="claude-chattr")
+        before = self.reg.get_all_names()
+        for name in ("claude-chattr", "Claude", "claude_x", "-x", "x-", "x\n",
+                     "claude", "claude-3", "codex", "codex-2"):
+            with self.subTest(name=name):
+                self.assertIsInstance(self.reg.register("claude", name=name), str)
+                self.assertEqual(self.reg.get_all_names(), before)
+                self.assert_holds_chosen_name(live["token"])
+
+    def test_a_fresh_launch_under_a_chosen_name_supersedes_its_reclaimable_holder(self):
+        first = self.reg.register("claude", name="claude-chattr")
+        self.reg.deregister(first["name"], reclaimable=True)
+        second = self.reg.register("claude", name="claude-chattr")
+        self.assertEqual((self.reg.resolve_token(second["token"]) or {}).get("name"), "claude-chattr")
+        self.assertIsNone(self.reg.resolve_token(first["token"]))
+
+    def test_the_label_follows_the_name_and_is_never_stored(self):
+        def labels():
+            return {n: c["label"] for n, c in self.reg.get_agent_config().items()}
+
+        self.reg.register("claude")
+        self.assertEqual(labels(), {"claude": "Claude"})
+        self.reg.register("claude")
+        self.assertEqual(labels(), {"claude-1": "Claude 1", "claude-2": "Claude 2"})
+        self.reg.deregister("claude-1")
+        self.assertEqual(labels(), {"claude": "Claude"})
+        chosen = self.reg.register("claude", name="claude-chattr")
+        self.assertEqual(labels(), {"claude-1": "Claude 1", "claude-chattr": "claude-chattr"})
+
+        path = Path(self.tmp) / "registry.json"
+        data = json.loads(path.read_text("utf-8"))
+        data["instances"]["claude-chattr"]["label"] = "Fancy"
+        path.write_text(json.dumps(data), "utf-8")
+        reopened = RuntimeRegistry(data_dir=self.tmp)
+        reopened.seed(self.reg.get_bases())
+        self.assertEqual(reopened.resolve_token(chosen["token"])["label"], "claude-chattr")
 
 
 if __name__ == "__main__":
