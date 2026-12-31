@@ -336,7 +336,60 @@ The code puts the product name, `chattr`, in these names of state that outlives 
 - the export download, `chattr-export-<timestamp>.zip`, and its manifest's `product` field,
   `chattr`;
 - the release archive that `build_release.py` writes, `chattr-<version>.zip`, whose top directory
-  is `chattr-<version>`. `.gitignore` ignores `chattr-*.zip`.
+  is `chattr-<version>`. `.gitignore` ignores `chattr-*.zip`;
+- the a0lite plugin's name, `chattr/chattr`, which is also the folder under a0lite's `plugins/`
+  that `a0lite/install.py` installs it in;
+- the `chat.meta` key under which the a0lite plugin keeps its prompt section, `chattr.section`.
 
 State named for what it holds, such as `settings.json` and `jobs.json` in the data directory,
 carries no product name.
+
+## a0lite plugin
+
+The plugin runs inside a0lite's process, from a0lite's plugin directory. It imports no module of
+this repository outside `a0lite/chattr/`.
+
+- **The installable unit:** a0lite loads a plugin from a folder named `<author>/<repo>` under a
+  config root's `plugins/`, so `a0lite/chattr/` is the unit that gets installed. As tracked files
+  it holds only `plugin.json`, whose `name` is `chattr/chattr`, and `extensions/chattr.py`. In
+  particular it holds no `install.py`, because a0lite's own plugin installer runs the `install.py`
+  of a plugin folder. The installer, `a0lite/install.py`, and the plugin's suite, in
+  `a0lite/tests/`, sit outside that folder.
+- **Names shared with chattr:** `URL_VAR` and `NAME_VAR` in `chattr.py` are `CHATTR_MCP_URL` and
+  `CHATTR_NAME`. They are the `mcp_env_var` and `mcp_name_env_var` that `[agents.a0lite]` in
+  `config.toml` gives to `wrapper.py`'s `proxy_env` injection mode. `SERVER` in `chattr.py` is
+  `chattr`, the value of `MCP_SERVER_NAME` in `agents.py`. Because the plugin imports no module of this
+  repository outside `a0lite/chattr/`, both sides hold these names as literals. `a0lite/tests/test_chattr.py` checks the
+  plugin's literals against chattr's loaded config and against `agents.py`.
+- **Server entry:** an `@after("core.config.load")` hook acts when `CHATTR_MCP_URL` is set. It adds
+  `mcp.servers.<SERVER>`, set to `{"url": <CHATTR_MCP_URL>}`, to the config a0lite has loaded. It
+  adds the entry in memory, by `setdefault`, so a user's own entry under that name wins. Nothing is
+  written to a0lite's `config.json`. a0lite's MCP plugin lists the server's tools as
+  `mcp_<SERVER>_<tool>`.
+- **Prompt section:** an `@after("extensions.agent.sections")` hook also acts when `CHATTR_MCP_URL`
+  is set. It adds a section keyed `chattr`. The section names the chat name from `CHATTR_NAME`, or
+  `a0lite` where that is unset, and names the `mcp_<SERVER>_*` tools. It also carries the
+  `instructions` of the server's MCP `initialize` reply, fetched through the proxy, because MCP
+  clients that take only tools drop them. The section is computed once per chat and kept in
+  `chat.meta` under `chattr.section`, so the prompt stays cacheable.
+- **Sub-agents:** an `@after("extensions.terminal.spawn")` hook removes `CHATTR_MCP_URL` and
+  `CHATTR_NAME` from the environment of every shell the agent opens.
+- **Install:** `a0lite/install.py` copies `a0lite/chattr/` to
+  `<a0home>/config/.a0lite/plugins/chattr/chattr`, where `<a0home>` is `--a0home`, by default
+  `~/.a0lite`. It first removes `plugins/chattr` whole. It copies with `shutil.copytree`, ignoring
+  `__pycache__`. It then sets the copy's `plugin.json` `version` to the checkout's short commit
+  hash, followed by `-dirty` when `git status --porcelain a0lite/chattr` lists anything, and writes
+  that file back as indented JSON. With `--uninstall`, it removes `plugins/chattr` and nothing
+  else. With `--dry-run`, it prints what it would remove and copy, and changes nothing. a0lite's
+  own `/plugins install` is not used for this, because it takes a GitHub repository whose root
+  holds `plugin.json`.
+- **Runner targets:** `just install-a0lite` and `just uninstall-a0lite` run `a0lite/install.py`,
+  without and with `--uninstall`, and pass their arguments on. `just test-a0lite` runs
+  `a0lite/tests/test_chattr.py` under the Python of the a0lite at `A0LITE_SRC`, by default
+  `~/.a0lite/app`. Where that a0lite, its Python or the MCP plugin at `MCP_PLUGIN` is absent, the
+  target prints a line naming the suite and the absent dependency and runs nothing. The target
+  is the one home of those defaults and of the suite's import path. It exports `A0LITE_SRC`,
+  `MCP_PLUGIN` and `CHATTR_SRC`, which defaults to this checkout. It sets `PYTHONPATH` to
+  a0lite's `a0lite/` directory, then `a0lite/chattr/extensions`, then `CHATTR_SRC`, from which
+  the suite imports `mcp_proxy`, `agents` and `config_loader`. The suite changes no `sys.path`.
+  `just test` does not collect it.
