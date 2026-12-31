@@ -62,9 +62,9 @@ or later and a0lite's MCP plugin, which gives the agent its chat tools.
 
 - **Under the wrapper:** an a0lite agent launched as `wrapper.py a0lite` has its chat tools listed
   under the MCP server `chattr`, as `mcp_chattr_chat_send` and the like. Its system prompt states
-  its chat name as one assigned to it, so that it takes no other, names those tools and carries
-  the chat server's MCP instructions. Where the user has configured an MCP server named `chattr`
-  in a0lite, that server is used instead of the plugin's.
+  the chat name assigned to it, so that it takes no other. The prompt also names those tools and
+  carries the chat server's MCP instructions. Where the user has configured an MCP server named
+  `chattr` in a0lite, that server is used instead of the plugin's.
 - **Outside the wrapper:** in an a0lite session the wrapper did not launch, the plugin adds no MCP
   server and no prompt text, so the session shows no failed server.
 - **Sub-agents:** a shell the agent opens does not carry the agent's chat identity, so a sub-agent
@@ -176,8 +176,8 @@ this repository outside `a0lite/chattr/`.
   absolute paths it acts on.
   - Before it changes anything, an install, dry run included, reads the version: the checkout's
     short commit hash, followed by `-dirty` when `git status --porcelain a0lite/chattr` lists
-    anything. Where git fails, the installer prints git's message, exits non-zero and changes
-    nothing.
+    anything. Where git fails, the installer prints git's stderr or the error, exits non-zero and
+    changes nothing.
   - It then removes `<a0home>/config/.a0lite/plugins/chattr` whole, copies the plugin there
     without `__pycache__`, and sets the copy's `plugin.json` `version`.
   - With `--uninstall`, it removes `<a0home>/config/.a0lite/plugins/chattr` and nothing else.
@@ -231,7 +231,7 @@ in the file. `chattr_server` adds the entry under `SERVER`, and `section` builds
 `mcp_{SERVER}_*` and `mcp_{SERVER}_chat_send` from it. The section's prose names the chat as
 chattr. The module docstring and the `chattr_server` docstring use chattr's names and the new
 variable names. In `a0lite/chattr/plugin.json`, the `description` names chattr instead of
-agentchattr. Nothing else in the plugin's behavior changes. This entry also keeps SPEC.md "Product
+agentchattr. The renames change nothing else in the plugin's behavior. This entry also keeps SPEC.md "Product
 name", MCP server, true for the a0lite entry. Done means `git grep -n -i agentchattr -- a0lite`
 prints nothing. Before this change it prints 26 lines: 11 in `chattr.py`, 1 in `plugin.json` and
 14 in `test_chattr.py`.
@@ -297,11 +297,19 @@ plugin loaded by file path from `MCP_PLUGIN`.
   - `CHATTR_MCP_URL` names a loopback port no server listens on. The test takes that port by
     binding a socket to port 0 and closing it.
 
-  It calls `chattr.chattr_section` and asserts that the result lacks `INSTRUCTIONS` and that
-  `chat.meta` has no `chattr.section`. It then points `CHATTR_MCP_URL` at the live `Upstream` and
-  calls again. It asserts that the result carries `INSTRUCTIONS` and that `chat.meta` holds it.
-  Oracle: `Upstream`'s `INSTRUCTIONS`. Fails on: a hook that keeps a section built without the
-  instructions, whose second call returns the cached text with no instructions. `main()` calls it
+  It makes three calls to `chattr.chattr_section`:
+  1. The first asserts that `call.result["chattr"]` exists, holds the chat name and lacks
+     `INSTRUCTIONS`, and that `chat.meta` has no `chattr.section`.
+  2. It then points `CHATTR_MCP_URL` at the live `Upstream` and calls again. It asserts that the
+     result carries `INSTRUCTIONS` and that `chat.meta` holds it.
+  3. It points `CHATTR_MCP_URL` back at the dead port and calls a third time. It asserts that the
+     result still carries `INSTRUCTIONS`, so the kept section is served without a fetch.
+
+  Oracle: `Upstream`'s `INSTRUCTIONS`. Fails on:
+  - a hook that keeps a section built without the instructions, whose second call returns the
+    cached text with no instructions;
+  - a hook that adds no section when the fetch fails;
+  - a hook that ignores `chattr.section` and rebuilds the section on every turn. `main()` calls it
   after `test_section`. The section's wording is not tested, because no consumer parses it.
 - `test_spawn_strips` is unchanged. Through `chattr.URL_VAR` and `chattr.NAME_VAR`, it follows the
   renamed constants.
@@ -323,7 +331,8 @@ No pytest test changes. `tests/test_wrapper_proxy_env.py` already pins `CHATTR_M
   - It takes `--a0home` (default `A0LITE_HOME`, else `~/.a0lite`), `--uninstall` and
     `--dry-run`. It resolves the home to an absolute path, and prints each removal and copy it
     makes or would make.
-  - An install or dry run reads the version before it removes anything. A git failure, a missing
+  - An install, its dry run included, reads the version before it removes anything;
+    `--uninstall` reads none. A git failure, a missing
     `git` executable included, prints git's stderr or the error, exits 1 and changes nothing.
 
   It locates the checkout from its own path.
@@ -372,7 +381,7 @@ runs the shipped command line, `sys.executable a0lite/install.py`, as a subproce
 follows the subprocess conventions of `tests/test_chosen_name.py`: `stdin=DEVNULL`,
 `capture_output`, `text`, `encoding="utf-8"` and a timeout. It asserts exit status 0, with stderr
 quoted in the failure message, except where a test expects a failure. Nothing is faked. The file's
-run time is seven short subprocesses, each of them a file copy and two git calls.
+run time is nine short subprocesses, none longer than a file copy and two git calls.
 
 - *New: install replaces the whole folder and leaves out caches.* The behavior is ARCHITECTURE.md
   "a0lite plugin", Install: it removes `plugins/chattr` whole and copies without `__pycache__`.
@@ -421,21 +430,32 @@ run time is seven short subprocesses, each of them a file copy and two git calls
   - The installer then runs with `GIT_DIR` set to an empty directory under the temporary home,
     which makes every git call fail.
 
-  It asserts these facts:
+  It runs the installer that way twice, once plain and once with `--dry-run`. For each run it
+  asserts these facts:
   - The exit status is non-zero.
   - stderr holds git's `not a git repository` message.
   - The `--a0home` tree is identical before and after.
 
-  Oracle: the tree before the run, and git's own message. Fails on: an installer that removes the
-  old install before reading the version, or that hides git's message. This test's run helper
+  Oracle: the tree before the run, and git's own message. Fails on:
+  - an installer that removes the old install before reading the version;
+  - one that hides git's message;
+  - a dry run that returns before reading the version. This test's run helper
   accepts a non-zero status where the test expects one.
-- *New: the home defaults to `A0LITE_HOME`.* The behavior is ARCHITECTURE.md "a0lite plugin",
-  Install. Setup: the installer runs with no `--a0home`, with `A0LITE_HOME` set to the temporary
-  home, and with `HOME` set to a second temporary directory. It asserts that the plugin is
-  installed under `<A0LITE_HOME>/config/.a0lite/plugins/chattr/chattr`, and that nothing exists
-  under `<HOME>/.a0lite`. Oracle: the two directories the test created. Fails on: a default that
-  ignores `A0LITE_HOME`. Setting `HOME` keeps a wrong implementation away from the user's real
-  a0lite.
+- *New: the home defaults to `A0LITE_HOME`, else `~/.a0lite`.* The behavior is ARCHITECTURE.md
+  "a0lite plugin", Install. Both cases run the installer with no `--a0home`, with `HOME` set to a
+  second temporary directory, and with the working directory set to a third. That keeps a wrong
+  default away from the user's real a0lite and out of the checkout.
+  - With `A0LITE_HOME` set to the temporary home, it asserts that the plugin is installed under
+    `<A0LITE_HOME>/config/.a0lite/plugins/chattr/chattr`, and that nothing exists under
+    `<HOME>/.a0lite`.
+  - With `A0LITE_HOME` removed from the environment, it asserts that the plugin is installed under
+    `<HOME>/.a0lite/config/.a0lite/plugins/chattr/chattr`.
+
+  Oracle: the directories the test created. Fails on:
+  - a default that ignores `A0LITE_HOME`;
+  - a fallback that reads an unset `A0LITE_HOME` as empty, and installs under the working
+    directory;
+  - a fallback that raises `KeyError`.
 
 Two behaviors are deliberately untested. The printing of absolute paths is a nit with no consumer.
 The absent-dependency path of `just test-a0lite` is a recipe, and the package's done-line runs it

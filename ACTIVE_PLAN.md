@@ -317,6 +317,8 @@ Several review points are not items:
 - R2's note on the version oracle.
 - The pre-existing points under R4.
 - R7's missing lint target.
+- R3's `ast`-based name test. Failing the target on an absent dependency closes the gate gap that
+  test was proposed for.
 - The review's "Outside this plan's scope" section.
 
 Where a fix changes the contract, ACTIVE_DESIGN.md's entries are amended to state the new form, and
@@ -367,8 +369,10 @@ Facts:
 - `a0lite/install.py:47` reads
   `    shutil.copytree(SOURCE, target, ignore=shutil.ignore_patterns("__pycache__"))`.
 
-Edit: `:73` compares the installed tree's every relative file path, unfiltered, with
-`file_set(SOURCE)`. Reading `tree(installed)`'s keys is enough, or a helper with no filter.
+Edit: add
+`def all_files(root): return {p.relative_to(root) for p in root.rglob('*') if p.is_file()}` beside
+`file_set`, and make `:73` read `self.assertEqual(all_files(installed), file_set(SOURCE))`. Do not
+use `tree()`: it decodes file contents, and under the probe the copy would hold a `.pyc`.
 
 Failure first, as a mutation probe:
 1. With the test edited, delete `, ignore=shutil.ignore_patterns("__pycache__")` from
@@ -379,7 +383,7 @@ Failure first, as a mutation probe:
 
 The report quotes the failure.
 
-Done-line: `just test` passes, and `git diff --name-only` lists only
+Done-line: `just test` passes, and `git diff --name-only -- ':!ACTIVE_*'` lists only
 `tests/test_a0lite_install.py`.
 
 ### B2 The installer fails safe on git, and defaults to `A0LITE_HOME`
@@ -391,8 +395,9 @@ Precondition: B1 landed.
 Implements: [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin-1),
 which states the behavior in its Install bullet:
 - Its code part's `a0lite/install.py` bullet.
-- Its test part's two new tests, "a git failure changes nothing" and "the home defaults to
-  `A0LITE_HOME`", and the paragraph on the run helper and run time.
+- Its test part's two new tests, "a git failure changes nothing" (a plain run and a `--dry-run`
+  run) and "the home defaults to `A0LITE_HOME`, else `~/.a0lite`" (two cases), and the paragraph
+  on the run helper and run time.
 
 Scope: `a0lite/install.py`, `tests/test_a0lite_install.py`.
 
@@ -419,10 +424,13 @@ Tests: as that test part directs, in `tests/test_a0lite_install.py` only. The tw
 The run helper changes as the paragraph above says. No existing test's expectation changes.
 
 Failure first: write the two tests first. Then run `just test` before changing the installer.
-- "a git failure changes nothing" must fail. Either the `--a0home` tree differs, because the old
-  install is gone, or stderr lacks `not a git repository`.
-- "the home defaults to `A0LITE_HOME`" must fail. The plugin lands under `<HOME>/.a0lite`, the
-  test's second temporary directory, and not under `A0LITE_HOME`.
+- "a git failure changes nothing" must fail. On the plain run, either the `--a0home` tree differs,
+  because the old install is gone, or stderr lacks `not a git repository`. The `--dry-run` run
+  exits 0, because today's dry run reads no version.
+- The `A0LITE_HOME` case of the home-default test must fail. The plugin lands under
+  `<HOME>/.a0lite`, the test's second temporary directory, and not under `A0LITE_HOME`.
+- The `~/.a0lite` fallback case already passes before the change, because today's default
+  expands `~` through `HOME`. It pins the fallback, and no failure is expected from it.
 
 Then change `a0lite/install.py`. The report quotes both failures.
 
@@ -459,9 +467,12 @@ Facts:
 
 Tests: none. The design gives the recipe no test entry, and the done-line runs both of its paths.
 
-Failure first: before the edit, run `A0LITE_SRC=/nonexistent just test-a0lite`. It prints
-`SKIP a0lite/tests/test_chattr.py: /nonexistent/a0lite absent` and exits 0. Record that exit
-status.
+Failure first: before the edit, run both done-line checks that the edit turns to failures:
+- `A0LITE_SRC=/nonexistent just test-a0lite` prints
+  `SKIP a0lite/tests/test_chattr.py: /nonexistent/a0lite absent` and exits 0.
+- `A0LITE_HOME=/nonexistent just test-a0lite` ignores `A0LITE_HOME`, runs the suite and exits 0.
+
+Record both exit statuses.
 
 Done-line, each check run once at the end:
 - `just test-a0lite` passes, ending `ALL OK`.
@@ -500,16 +511,18 @@ Facts:
   `mcp.cache`. The fake `Upstream` lists only `chat_send` (`test_chattr.py`, the `tools/list`
   branch). So the section names no `mcp_{SERVER}_chat_claim`, and refers to `chat_claim` by its
   bare name.
+- `test_chattr.py:160` asserts that the section names `mcp_chattr_chat_send` in full. The trimmed
+  section keeps that name.
 - `main()` at `test_chattr.py:177–187` calls `test_section(url)` at `:182`. The new test goes
   right after it. The suite imports no `socket` yet.
 
 Tests: as that test part directs. `test_section_kept_only_with_instructions` is new. No existing
 test's expectation changes.
 
-Failure first: write the new test first. Then run `just test-a0lite` before changing
-`chattr_section`. The new test must fail, either because `chat.meta` holds `chattr.section` after
-the unreachable call, or because the second call's result lacks `INSTRUCTIONS`. The report quotes
-the failure.
+Failure first: write the new test, all three calls, first. Then run `just test-a0lite` before
+changing `chattr_section`. The new test must fail, either because `chat.meta` holds
+`chattr.section` after the unreachable first call, or because the second call's result lacks
+`INSTRUCTIONS`. The report quotes the failure.
 
 Done-line: `just test-a0lite` passes, ending `ALL OK`.
 
@@ -584,6 +597,8 @@ Facts:
   `- **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)`.
 - The installer's options and default home are in `a0lite/install.py`'s `argparse` setup (after
   B2). Read them there; the README states the default as `A0LITE_HOME`, else `~/.a0lite`.
+- "New a0lite sessions pick it up" holds: a0lite fixes its loaded plugins until the process
+  starts again (`~/.a0lite/app/a0lite/core/plugins.py:20`). The README keeps that sentence.
 - `README.md:3`, the credit line, is not edited.
 
 Tests: none; the design gives `README.md` no test entry.
