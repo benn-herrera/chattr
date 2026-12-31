@@ -27,22 +27,26 @@ def tree(root):
 
 class A0liteInstallTests(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.a0home = Path(tmp.name)
+        self.a0home = self.temp_dir()
         self.plugins = self.a0home / "config" / ".a0lite" / "plugins"
 
-    def run_command(self, argv, cwd=None, timeout=30):
+    def temp_dir(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def run_command(self, argv, cwd=None, env=None, expect_success=True, timeout=30):
         try:
-            result = subprocess.run(argv, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
+            result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                     text=True, encoding="utf-8", timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             self.fail(f"{argv} still running after {timeout}s: {exc.stdout!r} {exc.stderr!r}")
-        self.assertEqual(result.returncode, 0, f"{argv}: {result.stderr}")
+        if expect_success:
+            self.assertEqual(result.returncode, 0, f"{argv}: {result.stderr}")
         return result
 
-    def install(self, *args):
-        return self.run_command([sys.executable, str(INSTALLER), "--a0home", str(self.a0home), *args])
+    def install(self, *args, **kwargs):
+        return self.run_command([sys.executable, str(INSTALLER), "--a0home", str(self.a0home), *args], **kwargs)
 
     def git(self, *args):
         return self.run_command(["git", *args], cwd=ROOT).stdout
@@ -103,6 +107,43 @@ class A0liteInstallTests(unittest.TestCase):
 
         self.assertEqual(tree(self.a0home), before)
         self.assertIn(str(Path("plugins", "chattr", "chattr")), result.stdout)
+
+    def test_git_failure_changes_nothing(self):
+        self.install()
+        git_dir = self.a0home / "empty-git-dir"
+        git_dir.mkdir()
+        env = {**os.environ, "GIT_DIR": str(git_dir)}
+
+        for args in [(), ("--dry-run",)]:
+            with self.subTest(args=args):
+                before = tree(self.a0home)
+
+                result = self.install(*args, env=env, expect_success=False)
+
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("not a git repository", result.stderr)
+                self.assertEqual(tree(self.a0home), before)
+
+    def install_with_default_home(self, a0lite_home):
+        home = self.temp_dir()
+        env = {k: v for k, v in os.environ.items() if k != "A0LITE_HOME"}
+        env["HOME"] = str(home)
+        if a0lite_home is not None:
+            env["A0LITE_HOME"] = str(a0lite_home)
+        self.run_command([sys.executable, str(INSTALLER)], cwd=self.temp_dir(), env=env)
+        return home
+
+    def test_home_defaults_to_a0lite_home(self):
+        home = self.install_with_default_home(self.a0home)
+
+        self.assertTrue((self.plugins / "chattr" / "chattr" / "plugin.json").is_file())
+        self.assertFalse((home / ".a0lite").exists())
+
+    def test_home_falls_back_to_dot_a0lite(self):
+        home = self.install_with_default_home(None)
+
+        installed = home / ".a0lite" / "config" / ".a0lite" / "plugins" / "chattr" / "chattr"
+        self.assertTrue((installed / "plugin.json").is_file())
 
 
 if __name__ == "__main__":
