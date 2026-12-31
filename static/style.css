@@ -1167,10 +1167,6 @@ main#timeline {
     z-index: 1;
 }
 
-.channel-bar-left-spacer {
-    display: none;
-}
-
 .channel-main {
     min-width: 0;
     display: flex;

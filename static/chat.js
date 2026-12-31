@@ -3041,9 +3041,6 @@ function setupScroll() {
     if (contentArea) {
         new ResizeObserver(repositionScrollAnchor).observe(contentArea);
     }
-
-    // Support button label collapses via CSS overflow (grid column shrinks naturally).
-    // No JS measurement needed.
 }
 
 // --- Reply ---
