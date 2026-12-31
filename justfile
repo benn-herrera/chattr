@@ -24,6 +24,16 @@ test-a0lite:
     export PYTHONPATH="$A0LITE_SRC/a0lite:$checkout/a0lite/chattr/extensions:$CHATTR_SRC"
     exec "$A0LITE_SRC/.venv/bin/python" "$checkout/a0lite/tests/test_chattr.py"
 
+# Install the a0lite plugin (a0lite/chattr/) into an a0lite home; takes a0lite/install.py's options
+[positional-arguments]
+install-a0lite *args:
+    .venv/bin/python a0lite/install.py "$@"
+
+# Remove the a0lite plugin from an a0lite home; takes a0lite/install.py's options
+[positional-arguments]
+uninstall-a0lite *args:
+    .venv/bin/python a0lite/install.py --uninstall "$@"
+
 agents:
   devpro install .
 
