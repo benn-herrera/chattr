@@ -7,22 +7,23 @@ test:
 test-browser:
     .venv/bin/python tests/run_browser_tests.py
 
-# a0lite plugin suite (a0lite/tests/test_chattr.py) under an installed a0lite's Python; skips by name when a dependency is absent
+# a0lite plugin suite (a0lite/tests/test_chattr.py) under an installed a0lite's Python; fails, naming it, when a dependency is absent
 test-a0lite:
     #!/usr/bin/env bash
     set -eu
-    export A0LITE_SRC="${A0LITE_SRC:-$HOME/.a0lite/app}"
-    export MCP_PLUGIN="${MCP_PLUGIN:-$HOME/.a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin}"
+    a0home="${A0LITE_HOME:-${HOME}/.a0lite}"
+    export A0LITE_SRC="${A0LITE_SRC:-${a0home}/app}"
+    export MCP_PLUGIN="${MCP_PLUGIN:-${a0home}/config/.a0lite/plugins/malaga82/a0_mcp_plugin}"
     checkout="{{justfile_directory()}}"
-    export CHATTR_SRC="${CHATTR_SRC:-$checkout}"
-    for dep in "$A0LITE_SRC/a0lite" "$A0LITE_SRC/.venv/bin/python" "$MCP_PLUGIN"; do
-        if [ ! -e "$dep" ]; then
-            echo "SKIP a0lite/tests/test_chattr.py: $dep absent" >&2
-            exit 0
-        fi
+    export CHATTR_SRC="${CHATTR_SRC:-${checkout}}"
+    for dep in "${A0LITE_SRC}/a0lite" "${A0LITE_SRC}/.venv/bin/python" "${MCP_PLUGIN}"; do
+      if [[ ! -e "${dep}" ]]; then
+        printf 'a0lite/tests/test_chattr.py: %s absent\n' "${dep}" >&2
+        exit 1
+      fi
     done
-    export PYTHONPATH="$A0LITE_SRC/a0lite:$checkout/a0lite/chattr/extensions:$CHATTR_SRC"
-    exec "$A0LITE_SRC/.venv/bin/python" "$checkout/a0lite/tests/test_chattr.py"
+    export PYTHONPATH="${A0LITE_SRC}/a0lite:${checkout}/a0lite/chattr/extensions:${CHATTR_SRC}"
+    exec "${A0LITE_SRC}/.venv/bin/python" "${checkout}/a0lite/tests/test_chattr.py"
 
 # Install the a0lite plugin (a0lite/chattr/) into an a0lite home; takes a0lite/install.py's options
 [positional-arguments]
