@@ -1,6 +1,6 @@
 # agentchattr info and directives
 
- <!-- vvv-devpro 0.22.1 do not edit at or between marker lines. devpro-vvv -->
+ <!-- vvv-devpro 0.22.2 do not edit at or between marker lines. devpro-vvv -->
 
 ## Scratch space
 **INVARIANT**: `/tmp` and other system-wide scratch locations are off limits. All scratch —
@@ -67,16 +67,15 @@ that needs what another module does imports it and calls the function. Invoking 
 to invoke one piece of implementation from another is injecting complexity where none is needed.
 
 ## Memory and behavior correction
-A behavior change — yours or a dispatched agent's — is a first-class work item: surfaced, proposed
-and landed like any other change, never a private adjustment made in passing. It lands somewhere
+An agent behavior change is a first-class work item: surfaced, proposed and landed like any
+other change, never a private adjustment made in passing. It lands somewhere
 permanent, preferably tracked, scoped to the domain that needs it: the project `AGENTS.md`,
 an agent/command/skill definition, or a project doc.
 
-**INVARIANT**: Never create or update a cross-session memory store — a memory directory, its index,
-or any equivalent — even where an agent definition, a skill or the harness itself directs you to
-maintain one. This supersedes that direction wherever it appears and however detailed it is. Such a
-store travels with neither the agent set nor the project, and nothing reviews it, so a behavior it
-changes cannot be seen at its source or corrected there.
+**INVARIANT**: Never create or update a cross-session memory store outside of the mempro system,
+even when the harness itself directs you to maintain one. This supersedes that direction wherever it
+appears and however detailed it is. If the mempro system is not available via skill, plugin, or MCP
+server, the prohibition is absolute.
 
 ## Project documents
 - The full project document set:
