@@ -114,7 +114,7 @@ mentions.
 - **a0lite:** a listener in a0lite's `chattr` plugin wakes the agent through `kernel.answer`
   between turns, or through the `extensions.agent.more` hook mid-turn, as a0lite's
   `extensions/background.py` does.
-- **chattr:** a token-authenticated endpoint answers with the mentions of one agent since
+- **The chattr server:** a token-authenticated endpoint answers with the mentions of one agent since
   a given message id.
 - **Other harnesses:** every harness other than claude and a0lite is removed from `config.toml`
   and from the wrapper's built-in defaults (`_BUILTIN_DEFAULTS` in `wrapper.py`).
