@@ -17,6 +17,10 @@ def file_set(root):
             if p.is_file() and "__pycache__" not in p.relative_to(root).parts}
 
 
+def all_files(root):
+    return {p.relative_to(root) for p in root.rglob("*") if p.is_file()}
+
+
 def tree(root):
     return {p.relative_to(root): p.read_text(encoding="utf-8") for p in root.rglob("*") if p.is_file()}
 
@@ -70,7 +74,7 @@ class A0liteInstallTests(unittest.TestCase):
 
         installed = self.plugins / "chattr" / "chattr"
         self.assertFalse((self.plugins / "chattr" / "stale").exists())
-        self.assertEqual(file_set(installed), file_set(SOURCE))
+        self.assertEqual(all_files(installed), file_set(SOURCE))
         source_meta = json.loads((SOURCE / "plugin.json").read_text(encoding="utf-8"))
         copied_meta = json.loads((installed / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual({k: v for k, v in copied_meta.items() if k != "version"},
