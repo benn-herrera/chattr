@@ -3,7 +3,7 @@
 This document holds no consumer-facing behaviors or outcomes (SPEC.md's) and no mechanisms or code
 structure (ARCHITECTURE.md's).
 
-checkpoint gate: test, test-browser, devpro-check-plan
+checkpoint gate: test, test-browser, test-a0lite, devpro-check-plan
 
 ## Tests
 
@@ -12,6 +12,8 @@ checkpoint gate: test, test-browser, devpro-check-plan
   throwaway server. Each script uses Playwright's synchronous API, takes that server's URL as its
   one argument, and exits non-zero on failure.
 - Browser tests read the checkout's `config.toml` and `config.local.toml`; only data and uploads are isolated.
+- `just test-a0lite` runs the a0lite plugin's suite, `a0lite/tests/test_chattr.py`. What it
+  needs and how it skips are in ARCHITECTURE.md "a0lite plugin", Runner targets.
 - Test dependencies and setup are in `README.md` "Running tests".
 
 ## Repository workflow
