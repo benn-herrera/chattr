@@ -220,7 +220,7 @@ The product is named `chattr`, and that is the one name it presents.
 ```markdown
 ## Product name in stored state
 
-Every name the code gives to state that outlives a run begins with `chattr`:
+The code puts the product name, `chattr`, in these names of state that outlives a run:
 
 - the browser `localStorage` keys that the page's scripts read and write, each prefixed
   `chattr-`;
@@ -231,6 +231,9 @@ Every name the code gives to state that outlives a run begins with `chattr`:
   `chattr`;
 - the release archive that `build_release.py` writes, `chattr-<version>.zip`, whose top directory
   is `chattr-<version>`. `.gitignore` ignores `chattr-*.zip`.
+
+State named for what it holds, such as `settings.json` and `jobs.json` in the data directory,
+carries no product name.
 ```
 
 ## Code delta
@@ -434,7 +437,8 @@ of this design's work.
   - `git grep -n -i bcurts -- ':!ACTIVE_*'` lists only `README.md:3`;
   - `git grep -n -i -E 'discord\.gg|discord link|discord-pill|buymeacoffee|channel-support|support-label|update-pill|small update pill|update-dismiss|version_check|_read_local_version|_compare_versions|_version_cache|checkForUpdate|dismissUpdate|_updateSupportLabel|channel-bar-right|channel-sidebar-top|^## Community' -- ':!ACTIVE_*'`
     lists nothing;
-  - `git grep -n -F '.header-left' -- static/chat.js` lists nothing.
+  - `git grep -n -F '.header-left' -- static/chat.js` lists nothing;
+  - `git grep -n -F help_seen -- ':!ACTIVE_*'` lists nothing.
 
 ### ARCHITECTURE.md, Product name in stored state
 
@@ -446,6 +450,8 @@ of this design's work.
   writes), `chattr-channel-mentions`, `chattr-color-overrides` and `chattr-sounds` in
   `static/chat.js`; and `chattr-user-color` and `chattr-mention-alerts` in `static/mentions.js`.
   `agentchattr-dismissed-version` is not renamed: it is deleted with the update pill.
+  `help_seen` in `static/chat.js`, the one key that never carried a prefix, becomes
+  `chattr-help-seen` at its write in `closeHelp` and its read in `initHelpTour`.
 - **Message log:** `log_path` in `configure` in `app.py` becomes `chattr_log.jsonl` in the data
   directory. The existing fallback to `room_log.jsonl` is unchanged.
 - **Paste buffers:** `buffer_name` in `inject` in `wrapper_unix.py` becomes
@@ -463,7 +469,8 @@ Consequence outside the repository, with no compatibility mechanism:
 - **Browser preferences:** each browser's preferences stored under the old keys stop applying
   once, and the page starts from its defaults: the current channel, per-channel mention toggles,
   colour overrides, sounds, channel sidebar mode and width, agent order, user colour and mention
-  alerts. The old keys stay in the browser unused.
+  alerts. The help tour opens once more on each browser's next visit. The old keys stay in the
+  browser unused.
 - **Chat history:** a data directory's `agentchattr_log.jsonl` is not read. On the live board
   (`../chattr-run`, CONVENTIONS.md "Repository workflow"), the operator renames that file to
   `chattr_log.jsonl` with the server stopped, after pulling the change and before the updated
@@ -485,9 +492,17 @@ Consequence outside the repository, with no compatibility mechanism:
   `wrapper_unix.py` and from this test together.
   Its session name and temporary-directory prefix are renamed by the mapping in the
   `SPEC.md, Product name` code entry, without changing what they assert.
-- No new test. No test covers the localStorage keys, the export filename or `build_release.py`
-  today. The reference search in the `SPEC.md, Product name` entry's TEST part shows each one
-  renamed.
+- Changes `tests/browser/phone_layout.py`, `tests/browser/pill_rename.py` and
+  `tests/browser/voice_typing.py`: each seeds `chattr-help-seen` where it seeds `help_seen`, so
+  the help tour stays closed during the test as it does today. The seed is setup. What each test
+  asserts is unchanged, and none asserts the tour's state, so a seed or a `static/chat.js` site
+  left on the old key is caught by the `help_seen` reference search, not by these tests. The
+  three seeds stay inline, one line each; the `help_seen` reference search keeps them in step.
+- No new test. No test asserts a localStorage key, the export filename or `build_release.py`
+  today. The reference searches in the `SPEC.md, Product name` entry's TEST part show each one
+  renamed: the `agentchattr` search for the prefixed keys, the export filename and
+  `build_release.py`, and the `help_seen` search for the help-tour key at its write, its read and
+  the three browser tests' seeds.
 
 ### [SPEC.md, Web UI on a phone](SPEC.md#web-ui-on-a-phone)
 

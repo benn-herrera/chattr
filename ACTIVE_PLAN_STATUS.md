@@ -7,4 +7,12 @@
 | P3 | landed | mechanical | shipped | a89384777fd041f8b |  |
 | P4 | landed | mechanical | persistent | a1f5d1c13ec5e2b99 |  |
 | P5 | landed | expert | persistent | a61af752bcb9b07d7 aa5b036fbedee3520 af04e6a62c3d3a87b a1f7f474514fb2620 a515753961a6b6b6e |  |
-| PB | dispatchable | expert | persistent |  |  |
+| PB | landed | expert | persistent | a595f3a7ccfd65b7f a6bdbf027098d6794 a0ca176118872b8f8 |  |
+| B1a | dispatchable | mechanical | shipped |  |  |
+| B1b | dispatchable | mechanical | persistent |  |  |
+| B2a | dispatchable | mechanical | shipped |  |  |
+| B2b | dispatchable | mechanical | shipped |  |  |
+| B3a | dispatchable | mechanical | shipped |  |  |
+| B3b | dispatchable | mechanical | shipped |  |  |
+| B4a | dispatchable | mechanical | shipped |  |  |
+| B4b | dispatchable | mechanical | persistent |  |  |

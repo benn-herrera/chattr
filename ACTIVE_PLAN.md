@@ -342,9 +342,324 @@ Done-line: `ACTIVE_PLAN_REVIEW.md` exists, and the checkpoint gate passes: `just
 
 ## Post-plan burndown
 
+The items below are drafted from [ACTIVE_PLAN_REVIEW.md](ACTIVE_PLAN_REVIEW.md), one package per
+root-cause group there (R1–R4), split by agent where a group spans seats: B1a and B1b are R1,
+B2a and B2b R2, B3a and B3b R3, B4a and B4b R4. The review's "Not caused by this change" section
+is not burndown, and no item acts on it.
+
+- **Order:** B1a, B1b, B2a, B2b, B3a, B3b, B4a, B4b, one at a time: each lands before the next is
+  dispatched. B1a lands before B1b, so the text B1b applies is true of the code when it lands.
+  B2b, B3b and B1a all change `static/chat.js` and raise its `?v=`. B2a and B3a share `just test`,
+  and B1a, B2b and B3b share `just test-browser`, in the one working tree.
+- **Kickoff decisions** above apply to every item as written, with one change: line numbers and
+  counts here are as at commit d79a085. A re-run search agrees with the answer stated here when
+  it names the same files and symbols with the same number of hits, even where an earlier item
+  has moved a line; where it does not agree, the item stops before its first edit, and its report
+  quotes both answers.
+- **Verification discipline:** as the section above states. Measured cost: `just test` about 22
+  seconds, `just test-browser` 57 seconds.
+- **No item edits a status table**, and no item agent commits: the dispatching session makes each
+  item's one closing commit after accepting it.
+
 ### PB Post-plan burndown drafting
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.
+### B1a Web UI: the help tour's localStorage key carries the product name
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:web-app-expert.
+
+Precondition: PB landed.
+
+Implements:
+[ARCHITECTURE.md, Product name in stored state](ACTIVE_DESIGN.md#architecturemd-product-name-in-stored-state-1),
+code part: its `help_seen` sentence in the localStorage keys bullet; test part: its bullet on the
+three `tests/browser/` seeds.
+
+Scope: `static/chat.js`, `static/index.html`, `tests/browser/phone_layout.py`,
+`tests/browser/pill_rename.py`, `tests/browser/voice_typing.py`.
+
+Facts:
+
+- `git grep -n -F help_seen -- static tests/browser` lists 5 lines:
+  - `static/chat.js:4921`, in `closeHelp`: `localStorage.setItem('help_seen', '1');`
+  - `static/chat.js:4935`, in `initHelpTour`: `if (!localStorage.getItem('help_seen')) {`
+  - `tests/browser/phone_layout.py:45`: `localStorage.setItem('help_seen', '1');`
+  - `tests/browser/pill_rename.py:44`:
+    `page.add_init_script("localStorage.setItem('help_seen', '1');")`
+  - `tests/browser/voice_typing.py:16`: `localStorage.setItem('help_seen', '1');`
+
+  In each, `help_seen` becomes `chattr-help-seen`, and nothing else on the line changes.
+- `git grep -n -F 'chat.js?v=' -- static/index.html` prints
+  `static/index.html:395:    <script src="/static/chat.js?v=295"></script>`; it becomes
+  `?v=296`.
+
+Tests: the design's test part cited above, which changes only the three seeds. The tests that
+seed `help_seen` are the ones that pin the tour staying closed; no other test reads the key.
+
+Checks: no check here shows new behavior; the key keeps its job under a new name. The three
+browser tests do not assert the tour's state, so a site left on the old key is caught by these
+searches, not by the tests. Completion record:
+
+- `git grep -n -F help_seen -- ':!ACTIVE_*'` prints nothing; this is the design's reference
+  search for the key.
+- `git grep -n -F chattr-help-seen -- static tests/browser` lists the five lines above, at the
+  same paths and line numbers.
+
+Done-line: `just test-browser` passes.
+
+### B1b ARCHITECTURE.md: "Product name in stored state" claims only the names that carry it
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro:prompt-engineer.
+
+Precondition: B1a landed; `git grep -n -F help_seen -- static` prints nothing.
+
+Implements, applied verbatim:
+[ARCHITECTURE.md, Product name in stored state](ACTIVE_DESIGN.md#architecturemd-product-name-in-stored-state),
+the new section's whole text, as the design now holds it.
+
+Scope: `ARCHITECTURE.md`.
+
+Facts:
+
+- The section is the last in the document and ends it: `grep -n '^## ' ARCHITECTURE.md` ends
+  `327:## Product name in stored state`, and `wc -l ARCHITECTURE.md` prints 339.
+- The design holds the section between its fences: `grep -n '^```' ACTIVE_DESIGN.md` includes
+  `220:```markdown` and `237:````, so the text is `ACTIVE_DESIGN.md` lines 221–236.
+- `command diff <(command sed -n '221,236p' ACTIVE_DESIGN.md) <(command tail -n 13 ARCHITECTURE.md)`
+  today prints two differences, which are the whole edit:
+  - line 3: `ARCHITECTURE.md:329`,
+    ``Every name the code gives to state that outlives a run begins with `chattr`:``, is replaced
+    by `ACTIVE_DESIGN.md:223`,
+    ``The code puts the product name, `chattr`, in these names of state that outlives a run:``.
+  - lines 14–16: a blank line and `ACTIVE_DESIGN.md` lines 235–236, the paragraph opening
+    ``State named for what it holds, such as `settings.json` and `jobs.json` ``, are added after
+    `ARCHITECTURE.md:339`.
+
+  Make both with the editor, copying the text from the design; no `sed -i` or `perl -i`. If the
+  fence lines moved, re-run the `grep` and use the new range.
+- The bullets between those lines are unchanged: the localStorage bullet's "each prefixed
+  `chattr-`" is true once B1a has landed.
+
+Tests: none; this document carries no test entry.
+
+Checks: the delta check holds no pair for a new section, so the copy is confirmed by
+`command diff <(command sed -n '221,236p' ACTIVE_DESIGN.md) <(command tail -n 16 ARCHITECTURE.md)`
+printing nothing.
+
+Done-line: that `diff` prints nothing. It is the one check that sees this edit:
+`just devpro-check-design-deltas-applied` reports `pairs: 12, landed: 12` with 0 problems both
+before and after it, and is run only to confirm that no applied pair has drifted.
+
+### B2a Server and wrapper: one home each for the MCP server name and the default room title
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:python-coder.
+
+Precondition: B1b landed.
+
+Scope: `agents.py`, `wrapper.py`, `mcp_bridge.py`, `app.py`.
+
+Facts:
+
+- The MCP server name has two homes:
+  - `wrapper.py:34` is `SERVER_NAME = "chattr"`; `git grep -n SERVER_NAME -- '*.py'` lists it and
+    its readers, `wrapper.py` lines 77, 99, 126, 355 and 362, and nothing else.
+  - `mcp_bridge.py:952–953` are `    server = FastMCP(` and `        "chattr",`.
+- Its home is `agents.py`, beside the incumbent single home for a chattr name the two modules
+  share: `agents.py:14` is
+  `NOTIFICATION_TAG = "[chattr]"  # opens every text a wrapper types into an agent's CLI, direct commands aside`,
+  and both modules import from `agents.py`: `wrapper.py:30` is
+  `from agents import NOTIFICATION_TAG, mention_line, move_notes, take_notes` and
+  `mcp_bridge.py:18` is `from agents import NOTIFICATION_TAG, mention_line`.
+- The edit: add `MCP_SERVER_NAME = "chattr"` to `agents.py` beside `NOTIFICATION_TAG`; add
+  `MCP_SERVER_NAME` to the imports at `wrapper.py:30` and `mcp_bridge.py:18`; delete
+  `wrapper.py:34`; replace `SERVER_NAME` with `MCP_SERVER_NAME` at its five readers; replace the
+  `"chattr"` at `mcp_bridge.py:953` with `MCP_SERVER_NAME`. No alias for `SERVER_NAME` stays.
+  No test reads `SERVER_NAME`: `git grep -n SERVER_NAME -- tests` prints nothing.
+- The default room title has two homes in `app.py`: line 53, `    "title": "chattr",` in
+  `room_settings`, and line 1408,
+  `                    room_settings["title"] = new["title"].strip() or "chattr"`.
+  The edit: a module constant `DEFAULT_ROOM_TITLE = "chattr"` directly above the
+  `# Room settings (persisted to data/settings.json)` comment at line 51, read at both sites.
+- `git grep -n -E "[\"']chattr[\"']" -- '*.py' ':!tests'` lists 6 lines: `app.py:32`
+  (`FastAPI(title="chattr")`), `app.py:53`, `app.py:1408`, `archive.py:110`
+  (`"product": "chattr",`), `mcp_bridge.py:953` and `wrapper.py:34`. `app.py:32` and
+  `archive.py:110` are other values and stay.
+
+Tests: none; a refactor that keeps behavior, and no existing test is expected to break. The tests
+pinning both values pass unchanged: `tests/test_wrapper_mcp_config.py` and
+`tests/test_identity_contract.py` read the server's entry under `"chattr"`, and
+`tests/test_room_name.py:95` asserts the default title `"chattr"`.
+
+Checks: no check here shows new behavior. Completion record:
+`git grep -n -E "[\"']chattr[\"']" -- '*.py' ':!tests'` lists `app.py:32`, `archive.py:110`, and
+the two new constants in `agents.py` and `app.py`; `git grep -n -w SERVER_NAME -- '*.py'` prints
+nothing.
+
+Done-line: `just test` passes.
+
+### B2b Web UI: one constant for each repeated localStorage key
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:web-app-expert.
+
+Precondition: B2a landed.
+
+Scope: `static/chat.js`, `static/channels.js`, `static/index.html`.
+
+Facts:
+
+- Keys written as repeated literals, from
+  `git grep -n -F -e "'chattr-channel'" -e "'chattr-color-overrides'" -e "'chattr-sounds'" -e "'chattr-help-seen'" -- static`,
+  which lists 12 lines at d79a085 and 14 once B1a has landed:
+  - `'chattr-channel'`, 7: `static/channels.js` 338, 433 and 577 (inside
+    `_showSidebarRenameDialog`, `switchChannel` and `showChannelRenameDialog`); `static/chat.js`
+    25, 32, 899 and 2266.
+  - `'chattr-color-overrides'`, 3: `static/chat.js` 37, 1924 and 1967.
+  - `'chattr-sounds'`, 2: `static/chat.js` 150 and 222.
+  - `'chattr-help-seen'`, 2: `static/chat.js` 4921 and 4935, the two lines B1a renamed.
+- The form the files already use: `static/chat.js:19` is
+  `const CHANNEL_MENTIONS_KEY = 'chattr-channel-mentions';`, and `static/channels.js:679–680`
+  declare `SIDEBAR_MODE_KEY` and `SIDEBAR_WIDTH_KEY` the same way.
+- The edit, in `static/chat.js`: beside line 19, declare `CHANNEL_KEY = 'chattr-channel'`,
+  `COLOR_OVERRIDES_KEY = 'chattr-color-overrides'`, `SOUNDS_KEY = 'chattr-sounds'` and
+  `HELP_SEEN_KEY = 'chattr-help-seen'`, each a top-level `const`, and read each at its sites in
+  that file.
+- `static/channels.js` reads the channel key through the bridge the two files already share.
+  `static/channels.js:2` is
+  `// Extracted from chat.js PR 4.  Reads shared state via window.* bridges.`, and
+  `static/chat.js:40` opens the block that sets them,
+  `// Expose globals that extracted modules (sessions.js, jobs.js) read via window.*`. Add
+  `window.CHANNEL_KEY = CHANNEL_KEY;` to that block, and read `window.CHANNEL_KEY` at the three
+  `static/channels.js` sites. Those three functions run only once `static/chat.js` has set the
+  bridge: `git grep -n -E 'switchChannel\(|RenameDialog\(' -- static` lists 15 lines, all calls
+  inside functions or event handlers (`static/channels.js` 76, 97, 191, 282, 297, 409, 529 and
+  659;
+  `static/chat.js` 736, 2275 and 3439; `static/sessions.js` 306), plus the three definitions, and
+  no script calls one at its top level while loading. `static/chat.js` loads after
+  `static/channels.js` (`static/index.html` lines 390 and 395) and sets the bridge in its
+  top-level code near line 40. No second declaration of the key goes in `static/channels.js`.
+- `?v=` references, from `git grep -n -E '(chat|channels)\.js\?v=' -- static/index.html`: line 390
+  `channels.js?v=229`, line 395 `chat.js?v=296` once B1a has landed. They become `230` and `297`.
+
+Tests: none; a refactor that keeps behavior. No test asserts a localStorage key, and the browser
+tests that seed `chattr-help-seen` pass unchanged.
+
+Checks: no check here shows new behavior. Completion record: the search above lists only the four
+declarations, all in `static/chat.js`.
+
+Done-line: `just test-browser` passes.
+
+### B3a Wrapper: `run_agent` on Mac and Linux requires its tmux session name
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:python-coder.
+
+Precondition: B2b landed.
+
+Scope: `wrapper_unix.py`.
+
+Facts:
+
+- `wrapper_unix.py:204` is `    session_name=None,` in the signature of `run_agent` (line 193),
+  after `start_watcher` (201), `strip_env=None` (202) and `pid_holder=None` (203).
+  `wrapper_unix.py:211` is `    session_name = session_name or f"chattr-{agent}"`.
+- Its callers, from `git grep -n 'run_agent(' -- '*.py'`: `wrapper.py:1016`
+  (`run_agent(**run_kwargs)`, where `wrapper.py:1013–1014` (1012–1013 once B2a has deleted
+  `wrapper.py:34`) set
+  `run_kwargs["session_name"] = unix_session_name` whenever `sys.platform != "win32"`, the only
+  case that imports `wrapper_unix`), and `tests/test_identity_contract.py:376` and `:416`, each
+  passing `session_name="chattr-claude-1"` by keyword. `tests/test_identity_contract.py:447` calls
+  `wrapper_windows.run_agent`, which is out of scope and keeps its own `session_name=None`.
+- The edit: move `session_name` to directly after `start_watcher` with no default, and delete line
+  211. Every caller passes it by keyword, so none changes.
+
+Tests: none; a refactor that keeps behavior, and no existing test is expected to break.
+
+Checks: no check here shows new behavior. Completion record:
+`git grep -n -F 'f"chattr-{agent}"' -- wrapper_unix.py` prints nothing.
+
+Done-line: `just test` passes.
+
+### B3b Web UI: delete the channel-bar spacer and the support-link comment
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:web-app-expert.
+
+Precondition: B3a landed.
+
+Scope: `static/index.html`, `static/style.css`, `static/chat.js`.
+
+Facts:
+
+- `git grep -n channel-bar-left-spacer -- ':!ACTIVE_*'` lists `static/index.html:161`
+  (`<div class="channel-bar-left-spacer" aria-hidden="true"></div>`) and `static/style.css:1170`
+  (`.channel-bar-left-spacer {`). The rule is lines 1170–1172, whose one declaration is
+  `display: none;`; it goes with the blank line after it. The `<div>` at `static/index.html:161`
+  goes whole.
+- Deleting it changes no layout. An element with `display: none` takes no grid cell in
+  `#channel-bar`, no other rule or script names the class (the search above), and no stylesheet
+  selects `#channel-bar`'s children by position or sibling:
+  `grep -n -E 'channel-bar[^{]*(:first-child|:nth-child|:last-child|:first-of-type|:only-child| \+ | ~ )' static/*.css`
+  prints nothing.
+- `git grep -n -F 'Support button label' -- static/chat.js` prints `static/chat.js:3040:` at
+  d79a085, in `setupScroll`:
+  `    // Support button label collapses via CSS overflow (grid column shrinks naturally).`; the
+  next line is `    // No JS measurement needed.`. Both lines go, with the blank line before
+  them.
+- `?v=` references, from `git grep -n -E '(style\.css|chat\.js)\?v=' -- static/index.html`: line 7
+  `style.css?v=271`, line 395 `chat.js?v=297` once B2b has landed. They become `272` and `298`.
+
+Tests: none; nothing reads the spacer: `git grep -n channel-bar-left-spacer -- tests` prints
+nothing.
+
+Checks: no check here shows new behavior. Completion record:
+`git grep -n -e channel-bar-left-spacer -e 'Support button label' -- static` prints nothing.
+
+Done-line: `just test-browser` passes.
+
+### B4a README: two sentences that open with a lowercase "chattr"
+
+Lifetime: shipped. Rating: mechanical. Agent: devpro:tech-writer.
+
+Precondition: B3b landed.
+
+Scope: `README.md`.
+
+Facts, from `git grep -n -E '^chattr is designed' -- README.md`, which lists 2 lines:
+
+- `README.md:319`, `chattr is designed to keep coordination lightweight:`, becomes
+  `This design keeps coordination lightweight:`.
+- `README.md:681`,
+  `chattr is designed for **localhost use only** and includes several protections:`, becomes
+  `The server is designed for **localhost use only** and includes several protections:`.
+
+Line 3, the credit line, is not edited.
+
+Tests: none; `README.md` has no test entry.
+
+Checks: completion record: `git grep -n -E '^chattr is designed' -- README.md` prints nothing.
+
+Done-line: no runner target checks `README.md`; the item is done when that search prints nothing
+and `git diff HEAD -- README.md | grep -n -E '^[-+].*Credit to original project'` prints nothing.
+
+### B4b ROADMAP.md: the chattr server's bullet no longer reads as the a0lite plugin
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro:prompt-engineer.
+
+Precondition: B4a landed.
+
+Scope: `ROADMAP.md`.
+
+Facts:
+
+- `git grep -n -F -e '**a0lite:**' -e '**chattr:**' -- ROADMAP.md` lists `ROADMAP.md:114`,
+  ``- **a0lite:** a listener in a0lite's `chattr` plugin wakes the agent through `kernel.answer` ``,
+  and `ROADMAP.md:117`,
+  `- **chattr:** a token-authenticated endpoint answers with the mentions of one agent since`.
+- Line 117's bold lead `**chattr:**` becomes `**The chattr server:**`; the rest of the bullet is
+  unchanged.
+
+Tests: none; this document carries no test entry.
+
+Checks: completion record: `git grep -n -F '**chattr:**' -- ROADMAP.md` prints nothing.
+
+Done-line: `just devpro-check-roadmap` reports `problems: 0`.
 
 ## Operator actions at landing
 
