@@ -300,6 +300,297 @@ Done-line: `ACTIVE_PLAN_REVIEW.md` exists, and the checkpoint gate passes: `just
 
 ## Post-plan burndown
 
+The items below are drafted from [ACTIVE_PLAN_REVIEW.md](ACTIVE_PLAN_REVIEW.md). Each item covers
+one of the review's root-cause groups, except where noted:
+
+| Item | Root-cause group |
+| --- | --- |
+| B1 | R2 |
+| B2 | R1 |
+| B3 | R3 and R7, with R1's `test-a0lite` defaults, because all three change the one recipe body |
+| B4 | R4 |
+| B5 | R5, with the contract text R1, R3 and R4 change |
+| B6 | R6 |
+
+Several review points are not items:
+- R1c, a nit: the copy installs git-ignored files.
+- R2's note on the version oracle.
+- The pre-existing points under R4.
+- R7's missing lint target.
+- The review's "Outside this plan's scope" section.
+
+Where a fix changes the contract, ACTIVE_DESIGN.md's entries are amended to state the new form, and
+the item implements them.
+
+- **Order:** B1, B2, B3, B4, B5, B6, one at a time. Each lands before the next is dispatched.
+  - B1 and B2 both change `tests/test_a0lite_install.py`. B1 lands first, so that B2 starts from
+    the strengthened test.
+  - B5 states in the contract documents what B2–B4 land.
+  - B6 documents B2's and B3's behavior.
+- **Kickoff decisions** above apply to every item as written, with one change: line numbers and
+  counts here are as at commit 63720e3. A re-run search agrees with the answer stated here when it
+  names the same files and symbols with the same number of hits, even where an earlier item has
+  moved a line. Where it does not agree, the item stops before its first edit, and its report
+  quotes both answers.
+- **Checkpoint gate:** `checkpoint gate: test, test-browser, test-a0lite, devpro-check-plan`
+  (`CONVENTIONS.md:6`).
+- **Verification discipline:** as the section above states. Measured cost:
+  - `just test`: about 22 seconds.
+  - `just test-browser`: about 57 seconds.
+  - `just test-a0lite`: about 1 second.
+- **No item edits a status table**, and no item agent commits. The dispatching session makes each
+  item's one closing commit after accepting it.
+
 ### PB Post-plan burndown drafting
 
-Drafted from `ACTIVE_PLAN_REVIEW.md` once the post-plan review lands.
+### B1 The install test fails on a copy that carries `__pycache__`
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro:python-coder.
+
+Precondition: PB landed.
+
+Implements: [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin-1),
+test part, the second asserted fact of its install test. The relative file set under
+`plugins/chattr/chattr`, every file counted, equals the source's set minus every `__pycache__`
+path.
+
+Scope: `tests/test_a0lite_install.py`.
+
+Facts:
+
+- `tests/test_a0lite_install.py:15–17` define `file_set(root)`, which drops every path holding
+  `__pycache__`.
+- `:73` reads `        self.assertEqual(file_set(installed), file_set(SOURCE))`. That filters the
+  installed side as well, so the planted probe is dropped from both sides.
+- `:21` defines `tree(root)`, which maps every file, unfiltered, to its text. `:96` and `:100` use
+  it in `test_dry_run_changes_nothing`.
+- `a0lite/install.py:47` reads
+  `    shutil.copytree(SOURCE, target, ignore=shutil.ignore_patterns("__pycache__"))`.
+
+Edit: `:73` compares the installed tree's every relative file path, unfiltered, with
+`file_set(SOURCE)`. Reading `tree(installed)`'s keys is enough, or a helper with no filter.
+
+Failure first, as a mutation probe:
+1. With the test edited, delete `, ignore=shutil.ignore_patterns("__pycache__")` from
+   `a0lite/install.py:47`.
+2. Run `just test`. `test_install_replaces_folder_without_caches` must fail on the file-set
+   assertion, naming an `extensions/__pycache__/install-probe-<pid>.txt` path.
+3. Restore the line. `git diff --quiet -- a0lite/install.py` must then exit 0.
+
+The report quotes the failure.
+
+Done-line: `just test` passes, and `git diff --name-only` lists only
+`tests/test_a0lite_install.py`.
+
+### B2 The installer fails safe on git, and defaults to `A0LITE_HOME`
+
+Lifetime: shipped. Rating: expert. Agent: devpro:python-coder.
+
+Precondition: B1 landed.
+
+Implements: [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin-1),
+which states the behavior in its Install bullet:
+- Its code part's `a0lite/install.py` bullet.
+- Its test part's two new tests, "a git failure changes nothing" and "the home defaults to
+  `A0LITE_HOME`", and the paragraph on the run helper and run time.
+
+Scope: `a0lite/install.py`, `tests/test_a0lite_install.py`.
+
+Facts:
+
+- `a0lite/install.py:26` reads
+  `    parser.add_argument("--a0home", default="~/.a0lite", help="a0lite home (default: ~/.a0lite)")`.
+- `:31` builds `owner` from `Path(args.a0home).expanduser()`, with no `resolve()`.
+- `:35–38` remove `owner` before `:50` calls `checkout_version()`.
+- `git()` at `:12–14` runs with `check=True` and `capture_output=True`. A failure raises
+  `CalledProcessError`, whose traceback does not show git's stderr. A missing `git` executable
+  raises `FileNotFoundError`.
+- a0lite resolves its home as `A0LITE_HOME`, else `~/.a0lite`
+  (`~/.a0lite/app/a0lite/core/paths.py:13`).
+- `tests/test_a0lite_install.py:31–38` is `run_command`, which asserts exit status 0. The new
+  git-failure test needs a run that may exit non-zero; extend the helper so that a test can expect
+  that.
+- With `GIT_DIR` set to an empty directory, `git rev-parse --short HEAD` exits non-zero, and its
+  stderr reads `fatal: not a git repository`.
+- Reference search for the changed symbols: `git grep -n -E 'checkout_version|def git|a0home' -- '*.py'`
+  lists only `a0lite/install.py` and `tests/test_a0lite_install.py`.
+
+Tests: as that test part directs, in `tests/test_a0lite_install.py` only. The two tests are new.
+The run helper changes as the paragraph above says. No existing test's expectation changes.
+
+Failure first: write the two tests first. Then run `just test` before changing the installer.
+- "a git failure changes nothing" must fail. Either the `--a0home` tree differs, because the old
+  install is gone, or stderr lacks `not a git repository`.
+- "the home defaults to `A0LITE_HOME`" must fail. The plugin lands under `<HOME>/.a0lite`, the
+  test's second temporary directory, and not under `A0LITE_HOME`.
+
+Then change `a0lite/install.py`. The report quotes both failures.
+
+Done-line: `just test` passes.
+
+### B3 `test-a0lite` fails when it cannot run the suite, in the shell house style
+
+Lifetime: persistent. Rating: expert. Agent: devpro:shell-dsl-coder.
+
+Precondition: B2 landed.
+
+Implements: [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin-1),
+code part, the `justfile` bullet's `test-a0lite` sentences:
+- the defaults taken from `${A0LITE_HOME:-${HOME}/.a0lite}`;
+- the absent-dependency line and exit status 1;
+- the house-style sentence.
+
+Scope: `justfile`, the `test-a0lite` recipe and its comment line only.
+
+Facts:
+
+- `justfile:10` reads
+  `# a0lite plugin suite (a0lite/tests/test_chattr.py) under an installed a0lite's Python; skips by name when a dependency is absent`.
+  It stops saying "skips".
+- `justfile:14–15` read
+  `    export A0LITE_SRC="${A0LITE_SRC:-$HOME/.a0lite/app}"` and
+  `    export MCP_PLUGIN="${MCP_PLUGIN:-$HOME/.a0lite/config/.a0lite/plugins/malaga82/a0_mcp_plugin}"`.
+- `justfile:18–23` hold the dependency loop: `if [ ! -e "$dep" ]; then`, then
+  `echo "SKIP a0lite/tests/test_chattr.py: $dep absent" >&2`, then `exit 0`.
+- The rest of the body uses unbraced variables: `$checkout`, `$CHATTR_SRC` and `$A0LITE_SRC` at
+  `:16–17` and `:24–25`.
+- No other file reads the `SKIP` line: `git grep -n -F 'SKIP a0lite' -- ':!ACTIVE_*'` lists
+  `justfile:20` and `README.md:677`. B6 rewrites the README line.
+
+Tests: none. The design gives the recipe no test entry, and the done-line runs both of its paths.
+
+Failure first: before the edit, run `A0LITE_SRC=/nonexistent just test-a0lite`. It prints
+`SKIP a0lite/tests/test_chattr.py: /nonexistent/a0lite absent` and exits 0. Record that exit
+status.
+
+Done-line, each check run once at the end:
+- `just test-a0lite` passes, ending `ALL OK`.
+- `A0LITE_SRC=/nonexistent just test-a0lite` exits non-zero. Its stderr names
+  `a0lite/tests/test_chattr.py` and `/nonexistent/a0lite`.
+- `A0LITE_HOME=/nonexistent just test-a0lite` exits non-zero. Its stderr names a path under
+  `/nonexistent`.
+
+### B4 The prompt section states only what the plugin knows, and is kept only with the instructions
+
+Lifetime: shipped. Rating: expert. Agent: devpro:python-coder.
+
+Precondition: B3 landed.
+
+Implements: [SPEC.md a0lite integration](ACTIVE_DESIGN.md#specmd-a0lite-integration-1), code
+part, its second paragraph, on `section` and `chattr_section`. Also its test part's new
+`test_section_kept_only_with_instructions`. The behavior is the one stated in ARCHITECTURE.md
+"a0lite plugin", Prompt section, as amended in
+[ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin).
+
+Scope: `a0lite/chattr/extensions/chattr.py`, `a0lite/tests/test_chattr.py`.
+
+Facts:
+
+- `chattr.py:49–54` is `section`. Its text tells the model where to answer, in the sentence
+  "When a message is addressed to you (@{name} or @all), answer with mcp_{SERVER}_chat_send in
+  the same channel: nobody sees your terminal." That sentence goes.
+- The server carries its own rule on where to reply:
+  `git grep -n -F 'same channel or job' -- mcp_bridge.py` prints
+  `mcp_bridge.py:71:    "chat_send in the same channel or job. "`.
+- `chattr.py:71–83` is `chattr_section`. `:76–82` keep the section in `chat.meta` whatever
+  `server_instructions` returned.
+- `chat.update` sets `chat.meta[key]` in memory (`~/.a0lite/app/a0lite/extensions/chat.py:185–190`).
+  So the new test can read `chattr.chat.meta`.
+- `test_through_proxy` asserts that every `mcp_<word>` tool name in the section is a key of
+  `mcp.cache`. The fake `Upstream` lists only `chat_send` (`test_chattr.py`, the `tools/list`
+  branch). So the section names no `mcp_{SERVER}_chat_claim`, and refers to `chat_claim` by its
+  bare name.
+- `main()` at `test_chattr.py:177–187` calls `test_section(url)` at `:182`. The new test goes
+  right after it. The suite imports no `socket` yet.
+
+Tests: as that test part directs. `test_section_kept_only_with_instructions` is new. No existing
+test's expectation changes.
+
+Failure first: write the new test first. Then run `just test-a0lite` before changing
+`chattr_section`. The new test must fail, either because `chat.meta` holds `chattr.section` after
+the unreachable call, or because the second call's result lacks `INSTRUCTIONS`. The report quotes
+the failure.
+
+Done-line: `just test-a0lite` passes, ending `ALL OK`.
+
+### B5 Contract documents: the amended SPEC and ARCHITECTURE sections, and the CONVENTIONS citation
+
+Lifetime: persistent. Rating: mechanical. Agent: devpro:prompt-engineer.
+
+Precondition: B4 landed.
+
+Implements, applied to their targets verbatim:
+
+- [SPEC.md a0lite integration](ACTIVE_DESIGN.md#specmd-a0lite-integration): one pair, the whole
+  section.
+- [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin): one pair, the
+  whole section.
+
+It also makes one CONVENTIONS edit, because the gate's target no longer skips.
+
+Scope: `SPEC.md`, `ARCHITECTURE.md`, `CONVENTIONS.md`.
+
+Facts:
+
+- `just devpro-check-design-deltas-applied` today prints
+  `pairs: 4, landed: 2, pending: 2, drifted: 0, conflicting: 0, problems: 0` and exits 1.
+- Each pair's **As it stands** passage is its document's whole last section:
+  - `SPEC.md:188–203`, from `## a0lite integration` to the end of the file;
+  - `ARCHITECTURE.md:347–395`, from `## a0lite plugin` to the end of the file.
+
+  Both files end in a single newline.
+- The **Becomes** blocks are `ACTIVE_DESIGN.md:57–71` and `ACTIVE_DESIGN.md:135–202`, inside the
+  fences that `grep -n '^```' ACTIVE_DESIGN.md` lists at `56`/`72` and `134`/`203`. Confirm the
+  fence lines first; if they moved, use the new ranges. Then replace each section by copying, never
+  by retyping:
+  - `{ command head -n 187 SPEC.md; command sed -n '57,71p' ACTIVE_DESIGN.md; } > .devpro-temp/B5-SPEC.md && command mv .devpro-temp/B5-SPEC.md SPEC.md`
+  - `{ command head -n 346 ARCHITECTURE.md; command sed -n '135,202p' ACTIVE_DESIGN.md; } > .devpro-temp/B5-ARCH.md && command mv .devpro-temp/B5-ARCH.md ARCHITECTURE.md`
+- `CONVENTIONS.md:15–16` read:
+
+  ```markdown
+  - `just test-a0lite` runs the a0lite plugin's suite, `a0lite/tests/test_chattr.py`. What it
+    needs and how it skips are in ARCHITECTURE.md "a0lite plugin", Runner targets.
+  ```
+
+  "how it skips" becomes "what it does where they are absent", and nothing else changes.
+
+Tests: none; these documents carry no test entry.
+
+Done-line:
+- `just devpro-check-design-deltas-applied` reports `pairs: 4, landed: 4` with 0 problems.
+- `git grep -n -i skip -- CONVENTIONS.md` prints nothing.
+
+### B6 README: a first-time reader can install and run the a0lite plugin
+
+Lifetime: shipped. Rating: expert. Agent: devpro:tech-writer.
+
+Precondition: B5 landed.
+
+Implements: [ARCHITECTURE.md a0lite plugin](ACTIVE_DESIGN.md#architecturemd-a0lite-plugin-1),
+code part, the `README.md` bullet, whole as amended.
+
+Scope: `README.md`.
+
+Facts:
+
+- `README.md:608` is `### a0lite`, under `## Advanced setup`. The subsection runs to `:622`, the
+  line before `## Architecture` at `:624`.
+- `README.md:7` is the intro's list of agents with built-in support. It ends
+  `**[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.` and does
+  not name a0lite.
+- `README.md:677` is the "Running tests" paragraph on `just test-a0lite`. It restates the defaults
+  and says the target prints `SKIP ...` and exits 0. After B3, the target exits non-zero instead.
+- `README.md:685` is the Requirements bullet for `just`:
+  `- **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)`.
+- The installer's options and default home are in `a0lite/install.py`'s `argparse` setup (after
+  B2). Read them there; the README states the default as `A0LITE_HOME`, else `~/.a0lite`.
+- `README.md:3`, the credit line, is not edited.
+
+Tests: none; the design gives `README.md` no test entry.
+
+Done-line: no runner target checks `README.md`. The package is done when these searches give these
+answers:
+- `git grep -n -F 'SKIP' -- README.md` prints nothing.
+- `git grep -n -E 'A0LITE_HOME|--a0home|--dry-run' -- README.md` lists at least one line in the
+  `### a0lite` subsection.
+- `command sed -n 7p README.md | command grep -c a0lite` prints `1`.
