@@ -549,7 +549,7 @@ def portrait_chat_fits_and_works(run):
             }).map(el => t.describe(el));
         }""", width(page))
         assert not outside, f'{at}: header controls outside the viewport: {outside}'
-        for selector in ('.discord-pill', '#sender-label', '.input-hint'):
+        for selector in ('#sender-label', '.input-hint'):
             expect(page.locator(selector), f'{at}: {selector} is hidden').to_be_hidden()
         status, logo = rect(page, '#agent-status'), rect(page, '.header-logo')
         assert status['top'] >= logo['bottom'], f'{at}: #agent-status top {status["top"]} is above the logo bottom {logo["bottom"]}'
@@ -558,7 +558,7 @@ def portrait_chat_fits_and_works(run):
                 with setup(f'the status pill of {name}'):
                     expect(page.locator(f'#status-{name}')).to_be_visible()
                 try:
-                    for title, subtitle in (('agentchattr', ''), ('agentchattr', FORTY), (FORTY, FORTY)):
+                    for title, subtitle in (('chattr', ''), ('chattr', FORTY), (FORTY, FORTY)):
                         send_heartbeat(page, run.url, name, token)
                         set_room_title(page, title, subtitle)
                         state = f'{at}, title {title!r}, subtitle {subtitle!r}'
@@ -586,7 +586,7 @@ def portrait_chat_fits_and_works(run):
                         if subtitle:
                             expect_header_text_clear(page, metrics, '#room-subtitle', state)
                 finally:
-                    set_room_title(page, 'agentchattr', '')
+                    set_room_title(page, 'chattr', '')
         assert_inside(page, page.locator('#input'), f'{at}: #input')
         assert_inside(page, page.locator('#send'), f'{at}: #send')
         message = send_message(page)
@@ -1021,12 +1021,6 @@ def tap_reveals_hover_controls(run):
 
         set_channel_setting(page, 'top')
         expect_opacity(page.locator('#channel-add-btn'), True, f'{at}: #channel-add-btn with no tap')
-
-        if orientation:
-            pill = page.locator('.discord-pill')
-            reveal_cycle(page, pill, page.locator('.header-logo'), f'{at}: .discord-pill')
-            tap_elsewhere(page)
-            expect_opacity(pill, False, f'{at}: .discord-pill after a tap elsewhere')
 
 
 def assert_controls_placed(page, message, which, cycle_todo=False):
