@@ -199,16 +199,15 @@ def run_agent(
     agent,
     restart,
     start_watcher,
+    session_name,
     strip_env=None,
     pid_holder=None,
-    session_name=None,
     inject_env=None,
     inject_delay: float = 0.3,
 ):
     """Run agent inside a tmux session, inject via tmux send-keys."""
     _check_tmux()
 
-    session_name = session_name or f"chattr-{agent}"
     agent_cmd = " ".join(
         [shlex.quote(command)] + [shlex.quote(a) for a in extra_args]
     )
