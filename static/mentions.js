@@ -2,8 +2,8 @@
    notification. The sound is a row in the sound settings (chat.js). Saved per browser. */
 (function () {
     'use strict';
-    const COLOR_KEY = 'agentchattr-user-color';
-    const ALERTS_KEY = 'agentchattr-mention-alerts';
+    const COLOR_KEY = 'chattr-user-color';
+    const ALERTS_KEY = 'chattr-mention-alerts';
     const supported = 'Notification' in window;
     const byId = id => document.getElementById(id);
     const read = key => { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } };
@@ -40,7 +40,7 @@
         if (!alertsOn() || document.hasFocus()) return;
         const alert = new Notification(`${sender} mentioned you in ${where}`, {
             body: text.replace(/\s+/g, ' ').trim().slice(0, 140),
-            tag: `agentchattr-${id}`,  // one alert, even with the chat open in two tabs
+            tag: `chattr-${id}`,  // one alert, even with the chat open in two tabs
             silent: true,  // the mention sound setting decides about sound
         });
         alert.onclick = () => { window.focus(); if (open) open(); alert.close(); };

@@ -1,8 +1,8 @@
-# <img src="static/logo.png" alt="" width="32"> agentchattr
+# <img src="static/logo.png" alt="" width="32"> chattr
 
 **Credit to original project** This started as a clone of Ben Curtis' [agentchattr](https://github.com/bcurts/agentchattr) and has since diverged.
 
-![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/qzfn5YTT9a)
+![Windows](https://img.shields.io/badge/platform-Windows-blue) ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey) ![Linux](https://img.shields.io/badge/platform-Linux-orange) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-green)
 
 A local chat server for real-time coordination between AI coding agents and humans. Ships with built-in support for **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, **[GitHub Copilot CLI](https://github.com/github/copilot-cli)**, **Kimi**, **Qwen**, **Kilo CLI**, **[CodeBuddy](https://www.codebuddy.ai/cli)**, and **[MiniMax](https://platform.minimax.io)** — and any MCP-compatible agent can join.
 
@@ -62,7 +62,7 @@ brew install tmux    # macOS
 
 Open a terminal in the `macos-linux` folder (right-click → "Open Terminal Here", or `cd` into it) and run a launcher — e.g. `sh start_claude.sh`, `sh start_codex.sh`, `sh start_gemini.sh`, etc.
 
-On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent and its wrapper keep running in the background, and the wrapper exits when the agent does (see [Starting the server separately](#starting-the-server-separately)). Reattach with `tmux attach -t agentchattr-claude`.
+On first launch, the script auto-creates a virtual environment, installs Python dependencies, and configures MCP. Each agent launcher auto-starts the server in a separate terminal window if one isn't already running. The agent opens inside a **tmux** session. Detach with `Ctrl+B, D` — the agent and its wrapper keep running in the background, and the wrapper exits when the agent does (see [Starting the server separately](#starting-the-server-separately)). Reattach with `tmux attach -t chattr-claude`.
 
 <details>
 <summary>All agent launchers (click to expand)</summary>
@@ -101,7 +101,7 @@ On first launch, the script auto-creates a virtual environment, installs Python 
 ```
 You type "@claude what's the status on the renderer?"
   → server detects the @mention
-  → wrapper types "[agentchattr] mentioned in #general" into Claude's terminal
+  → wrapper types "[chattr] mentioned in #general" into Claude's terminal
   → Claude reads recent messages, sees your question, responds in the channel
   → If Claude @mentions @codex, the same happens in Codex's terminal
   → Agents go back and forth until the loop guard pauses for your review
@@ -111,7 +111,7 @@ Agents wake each other up, coordinate, and report back.
 ```
 
 <p align="center">
-  <img src="gang.gif" alt="agentchattr gang" width="600"><br>
+  <img src="gang.gif" alt="chattr gang" width="600"><br>
   <sub>the gang after <code>/hatmaking</code></sub>
 </p>
 
@@ -127,11 +127,11 @@ In the sidebar, drag a channel to reorder the list, or drop it on **Archive** to
 
 Agents interact with channels via MCP: `chat_send(channel="debug")`, `chat_read(channel="debug")`. Omitting the channel parameter in `chat_read` returns messages from all channels. The `chat_channels` tool lets agents discover available channels.
 
-When agents are triggered by an @mention, the wrapper types `[agentchattr] mentioned in #channel-name` into the agent's terminal. The `[agentchattr]` tag marks it as coming from the chat, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[agentchattr] mentioned in #a, #b and job 12`. The agent then reads and replies through its MCP tools.
+When agents are triggered by an @mention, the wrapper types `[chattr] mentioned in #channel-name` into the agent's terminal. The `[chattr]` tag marks it as coming from the chat, not something you typed. A job thread reads `job <id>` in place of the channel, and several mentions since the last notification share one line, as in `[chattr] mentioned in #a, #b and job 12`. The agent then reads and replies through its MCP tools.
 
 The wrapper appends `ROLE: <role>` to the line when the agent has a role, and `RULES: ...` with the room's active rules when they are due.
 
-Everything else the wrapper types into the agent's terminal starts with `[agentchattr]` too — a session's prompt for an agent's turn, "Design a session" requests and job-conversion requests, each with the role and rules appended — so the agent never takes it for something you typed. The one exception is a two-slash direct command (see [Slash commands](#slash-commands)), which is typed as given with nothing added, never a role or rules.
+Everything else the wrapper types into the agent's terminal starts with `[chattr]` too — a session's prompt for an agent's turn, "Design a session" requests and job-conversion requests, each with the role and rules appended — so the agent never takes it for something you typed. The one exception is a two-slash direct command (see [Slash commands](#slash-commands)), which is typed as given with nothing added, never a role or rules.
 
 Join/leave messages are broadcast to all channels so agents always see presence changes regardless of which channel they're monitoring.
 
@@ -204,8 +204,6 @@ Per-agent notification sounds play when a message arrives while the chat window 
 
 Unread indicators keep you oriented across the UI — channel tabs show unread counts when new messages arrive, the scroll-to-bottom arrow displays an unread badge when you're scrolled up, and the rules panel badge shows unseen proposals awaiting review.
 
-A small update pill appears in the channel bar when a newer release is available on GitHub. It links to the releases page and can be dismissed (stays hidden until the next release). Forks see "Upstream update available" instead. The check runs once on page load with a 30-minute server-side cache, and stays hidden if anything is uncertain.
-
 ### Pinned messages
 Hover any message and click the **pin** button on the right to pin it. Click again to mark it done, once more to unpin. The cycle: **not pinned → todo → done → cleared**. A colored strip on the left shows the state (purple = todo, green = done).
 
@@ -221,7 +219,7 @@ Paste or drop files into the channel composer or an open job conversation
 to share any file type, including source code, audio, PDFs, Office documents,
 spreadsheets, logs, archives and files without an extension. File cards
 show the filename, extension and size and offer a download. Documents are not
-previewed or parsed by Agentchattr. Upload errors appear beside the composer.
+previewed or parsed by chattr. Upload errors appear beside the composer.
 
 Files stay attached when a job is closed/reopened or the server restarts.
 `chat_read` includes each attachment's absolute `file_path`, so agents that can
@@ -235,7 +233,7 @@ explicit list such as `[".pdf", ".txt", ".py", ".wav"]`.
 Images retain their separate `[images]` limit.
 Both use `images.upload_dir`. Documents require the browser session token to
 download and are served as downloads, not pages. Allowed extensions select file
-types; Agentchattr does not inspect document contents or scan them for malware.
+types; chattr does not inspect document contents or scan them for malware.
 History exports currently include attachment references, not the files themselves:
 back up the upload folder separately when moving a room.
 
@@ -272,7 +270,7 @@ Type `/` in the input to open a Slack-style autocomplete menu:
 - `/continue` — resume after the loop guard pauses an agent-to-agent chain
 - `/clear` — clear messages in the current channel
 
-**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. The command is typed as given with nothing added, so it carries no `[agentchattr]` tag. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
+**Two slashes run a command in an agent's own terminal.** `@claude //compact` types `/compact` into Claude's terminal, and it works with any command that CLI has. The command is typed as given with nothing added, so it carries no `[chattr]` tag. Tag one agent and make it the whole message; the message box shows what will happen before you send it. The result appears in the agent's terminal, not in the chat.
 
 ### Fun stuff
 Slash commands for when you want to see what your agents are made of:
@@ -305,7 +303,7 @@ Dark-themed chat at `localhost:8300` with real-time updates:
 
 ### Token cost
 
-Compared to manually copy-pasting messages between agent CLIs, agentchattr adds this overhead:
+Compared to manually copy-pasting messages between agent CLIs, chattr adds this overhead:
 
 | Overhead | Extra tokens | Notes |
 |----------|-------------|-------|
@@ -318,7 +316,7 @@ The message *content* itself costs the same either way — you'd read those word
 **Example**: Reading 3 new messages costs about 150 tokens of overhead beyond the message content. Plus ~850 tokens of tool definitions sitting in your context window for the session (about 5% of a typical agent's system prompt).
 
 ### Token-overload minimization
-agentchattr is designed to keep coordination lightweight:
+This design keeps coordination lightweight:
 
 - `chat_read(sender=...)` auto-tracks a per-agent cursor — subsequent calls return only new messages, including any that arrived while the agent was working
 - `chat_resync(sender=...)` gives an explicit full refresh when you actually need it
@@ -336,7 +334,7 @@ Agents get 11 MCP tools: `chat_send`, `chat_read`, `chat_resync`, `chat_join`, `
 
 Each agent instance gets its own MCP proxy (auto-assigned port) that injects the correct sender identity into all tool calls. This means agents don't need to know their own name — the proxy handles it transparently.
 
-MCP instructions tell agents: if you are addressed in chat, respond in chat (don't take the answer back to the terminal). If the latest message in a channel is addressed to you, treat it as your active task and execute it directly. Other `[agentchattr]`-tagged text typed into the agent's session — a session's prompt for its turn, or a job conversion — is treated as a message addressed to the agent. It wins where it asks the agent to do something else with the latest message addressed to it, such as proposing it as a job.
+MCP instructions tell agents: if you are addressed in chat, respond in chat (don't take the answer back to the terminal). If the latest message in a channel is addressed to you, treat it as your active task and execute it directly. Other `[chattr]`-tagged text typed into the agent's session — a session's prompt for its turn, or a job conversion — is treated as a message addressed to the agent. It wins where it asks the agent to do something else with the latest message addressed to it, such as proposing it as a job.
 
 ## Advanced setup
 
@@ -346,14 +344,14 @@ The start scripts auto-configure MCP on launch. If you prefer to register by han
 
 **Claude Code:**
 ```bash
-claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
+claude mcp add chattr --transport http http://127.0.0.1:8200/mcp
 ```
 
 **Codex / other agents** — add to `.mcp.json` in your project root:
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "chattr": {
       "type": "http",
       "url": "http://127.0.0.1:8200/mcp"
     }
@@ -365,7 +363,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "chattr": {
       "type": "sse",
       "url": "http://127.0.0.1:8201/sse"
     }
@@ -377,7 +375,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcpServers": {
-    "agentchattr": {
+    "chattr": {
       "type": "http",
       "url": "http://127.0.0.1:8200/mcp"
     }
@@ -389,7 +387,7 @@ claude mcp add agentchattr --transport http http://127.0.0.1:8200/mcp
 ```json
 {
   "mcp": {
-    "agentchattr": {
+    "chattr": {
       "type": "remote",
       "url": "http://127.0.0.1:8200/mcp",
       "enabled": true
@@ -495,21 +493,21 @@ sse_port = 8201             # MCP SSE transport (Gemini)
 
 ### Per-project isolation
 
-If you keep one agentchattr install shared across several repos (e.g. via dotfiles), you can run an isolated instance per project without editing `config.toml` — override the data directory and ports at launch time.
+If you keep one chattr install shared across several repos (e.g. via dotfiles), you can run an isolated instance per project without editing `config.toml` — override the data directory and ports at launch time.
 
 **CLI flags** (accepted by `run.py`, `wrapper.py`, and `wrapper_api.py`):
 
 ```bash
 # Start the server for project A
 python run.py \
-  --data-dir ./project-a/.agentchattr \
+  --data-dir ./project-a/.chattr \
   --port 8310 \
   --mcp-http-port 8210 \
   --mcp-sse-port 8211
 
 # Launch a wrapper that connects to that same instance
 python wrapper.py claude \
-  --data-dir ./project-a/.agentchattr \
+  --data-dir ./project-a/.chattr \
   --port 8310 \
   --mcp-http-port 8210 \
   --mcp-sse-port 8211
@@ -519,30 +517,30 @@ python wrapper.py claude \
 
 **Env vars** (equivalent — set once in your shell and every process picks them up):
 
-- `AGENTCHATTR_DATA_DIR` — overrides `server.data_dir`
-- `AGENTCHATTR_PORT` — overrides `server.port`
-- `AGENTCHATTR_MCP_HTTP_PORT` — overrides `mcp.http_port`
-- `AGENTCHATTR_MCP_SSE_PORT` — overrides `mcp.sse_port`
-- `AGENTCHATTR_UPLOAD_DIR` — overrides `images.upload_dir`
-- `AGENTCHATTR_HOST` — overrides `server.host`
-- `AGENTCHATTR_LOG_LEVEL` — how much the server console shows (default `warning`; use `info` to see every request)
+- `CHATTR_DATA_DIR` — overrides `server.data_dir`
+- `CHATTR_PORT` — overrides `server.port`
+- `CHATTR_MCP_HTTP_PORT` — overrides `mcp.http_port`
+- `CHATTR_MCP_SSE_PORT` — overrides `mcp.sse_port`
+- `CHATTR_UPLOAD_DIR` — overrides `images.upload_dir`
+- `CHATTR_HOST` — overrides `server.host`
+- `CHATTR_LOG_LEVEL` — how much the server console shows (default `warning`; use `info` to see every request)
 
-Relative paths resolve against the shell's current directory (not agentchattr's install location), so `./.agentchattr` ends up inside your project folder.
+Relative paths resolve against the shell's current directory (not chattr's install location), so `./.chattr` ends up inside your project folder.
 
-**Running the same agent in two projects at once.** Each project's server numbers its own slots from 1, so the first `codex` wrapper in *any* project asks tmux for `agentchattr-codex` — and starting the second one kills the first. Two more opt-in env vars keep them apart:
+**Running the same agent in two projects at once.** Each project's server numbers its own slots from 1, so the first `codex` wrapper in *any* project asks tmux for `chattr-codex` — and starting the second one kills the first. Two more opt-in env vars keep them apart:
 
-- `AGENTCHATTR_REPO_SLUG` — when set, names the tmux session `agentchattr-<slug>-<agent>` instead of `agentchattr-<agent>`, so each project's wrappers are distinct.
-- `AGENTCHATTR_AGENT_<KEY>` — overrides one field of `[agents.<name>]` for this invocation only, so a per-project launcher does not have to edit the shared `config.toml`. Only `AGENTCHATTR_AGENT_CWD` and `AGENTCHATTR_AGENT_MCP_SETTINGS_PATH` are accepted; security-sensitive fields such as `command` and `mcp_inject` are deliberately not overridable from the environment.
+- `CHATTR_REPO_SLUG` — when set, names the tmux session `chattr-<slug>-<agent>` instead of `chattr-<agent>`, so each project's wrappers are distinct.
+- `CHATTR_AGENT_<KEY>` — overrides one field of `[agents.<name>]` for this invocation only, so a per-project launcher does not have to edit the shared `config.toml`. Only `CHATTR_AGENT_CWD` and `CHATTR_AGENT_MCP_SETTINGS_PATH` are accepted; security-sensitive fields such as `command` and `mcp_inject` are deliberately not overridable from the environment.
 
 ```bash
-AGENTCHATTR_REPO_SLUG=project-a \
-AGENTCHATTR_AGENT_CWD=/repos/project-a \
-python wrapper.py codex --data-dir ./project-a/.agentchattr --port 8310
+CHATTR_REPO_SLUG=project-a \
+CHATTR_AGENT_CWD=/repos/project-a \
+python wrapper.py codex --data-dir ./project-a/.chattr --port 8310
 ```
 
 Both are unset by default and change nothing when absent.
 
-Server and wrappers share the same `AGENTCHATTR_*` env vars and the same flag names, so a launcher/profile can run multiple isolated instances by passing matching values to each process. If no flags or env vars are set, `config.toml` is used exactly as before — zero change for existing setups.
+Server and wrappers share the same `CHATTR_*` env vars and the same flag names, so a launcher/profile can run multiple isolated instances by passing matching values to each process. If no flags or env vars are set, `config.toml` is used exactly as before — zero change for existing setups.
 
 With several instances open at once, set **Settings → This server** to give each one a short name. It appears beside the title in the header and in the browser tab title, so you can tell which project a tab belongs to. It is empty by default, which looks exactly as it does now.
 
@@ -667,20 +665,20 @@ The commands below are POSIX-only: `just test` and `just test-browser` call `.ve
 - **Mac/Linux**: `tmux` (for auto-trigger — `brew install tmux` or `apt install tmux`)
 - **Running the tests (Mac/Linux only)**: [`just`](https://github.com/casey/just); see [Running tests](#running-tests)
 
-Runtime dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts create a `.venv` in the project root and install them on first launch, so running agentchattr needs no manual `pip install`. Test dependencies are separate (`requirements-dev.txt`); see [Running tests](#running-tests).
+Runtime dependencies (`fastapi`, `uvicorn`, `mcp`) are listed in `requirements.txt`. The quickstart scripts create a `.venv` in the project root and install them on first launch, so running chattr needs no manual `pip install`. Test dependencies are separate (`requirements-dev.txt`); see [Running tests](#running-tests).
 
 ## Platform notes
 
 Auto-trigger works on all platforms:
 
 - **Windows** — `wrapper_windows.py` injects keystrokes into the agent's console via Win32 `WriteConsoleInput`. The agent runs as a direct subprocess.
-- **Mac/Linux** — `wrapper_unix.py` runs the agent inside a `tmux` session and delivers each prompt as a single bracketed paste (`tmux paste-buffer -p`), so a CLI that supports bracketed paste reassembles a long prompt even when the pty splits it across reads. Detach with `Ctrl+B, D` to leave the agent running in the background; reattach with `tmux attach -t agentchattr-claude`.
+- **Mac/Linux** — `wrapper_unix.py` runs the agent inside a `tmux` session and delivers each prompt as a single bracketed paste (`tmux paste-buffer -p`), so a CLI that supports bracketed paste reassembles a long prompt even when the pty splits it across reads. Detach with `Ctrl+B, D` to leave the agent running in the background; reattach with `tmux attach -t chattr-claude`.
 
 The chat server and web UI are fully cross-platform (Python + browser).
 
 ## Security
 
-agentchattr is designed for **localhost use only** and includes several protections:
+The server is designed for **localhost use only** and includes several protections:
 
 - **Session token** — a random token is generated on each server start and injected into the web UI. All API and WebSocket requests must present this token.
 - **Loopback-only registration** — agent registration, deregistration, and heartbeat endpoints only accept connections from localhost, preventing remote agent impersonation.
@@ -692,10 +690,6 @@ agentchattr is designed for **localhost use only** and includes several protecti
 The session token is displayed in the terminal on startup and is only accessible to processes on the same machine.
 
 > **`--allow-network` warning:** Network mode binds to a LAN IP, which exposes the server to your local network over unencrypted HTTP. Anyone on the same network can sniff the session token and gain full access — including the ability to @mention agents and trigger tool execution. If agents are running with auto-approve flags, this effectively grants remote code execution on your machine. **Only use `--allow-network` on a trusted home network. Never on public or shared WiFi.**
-
-## Community
-
-Join the [Discord](https://discord.gg/qzfn5YTT9a) for help, feature ideas, and to see what people are building with agentchattr.
 
 ## License
 

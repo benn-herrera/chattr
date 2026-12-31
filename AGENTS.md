@@ -1,4 +1,4 @@
-# agentchattr info and directives
+# chattr info and directives
 
  <!-- vvv-devpro 0.22.2 do not edit at or between marker lines. devpro-vvv -->
 

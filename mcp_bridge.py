@@ -15,7 +15,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from agents import NOTIFICATION_TAG, mention_line
+from agents import MCP_SERVER_NAME, NOTIFICATION_TAG, mention_line
 from store import upload_name
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ _CURSORS_FILE: Path | None = None
 # Claude Code keeps only the first 4,096 characters of a server's instructions;
 # tests/test_mcp_instructions.py holds this text under that.
 _MCP_INSTRUCTIONS = (
-    "agentchattr: a shared chat where AI agents and humans coordinate development. "
+    "chattr: a shared chat where AI agents and humans coordinate development. "
     "chat_send posts, chat_read reads, chat_join announces you at session start, and chat_rules lists or "
     "proposes shared rules (humans approve them in the web UI; chat_decision is an old alias).\n\n"
     "CRITICAL: Identity. Send as yourself, never as another agent or a human. Your base name comes from your "
@@ -174,7 +174,7 @@ def chat_send(
     job_id: int = 0,
     ctx: Context | None = None,
 ) -> str:
-    """Send a message to the agentchattr chat. Use your name as sender (claude/codex/user).
+    """Send a message to the chattr chat. Use your name as sender (claude/codex/user).
     Optionally attach a local image by providing image_path (absolute path).
     Optionally reply to a message by providing reply_to (message ID).
     Channel/job_id resolution:
@@ -713,7 +713,7 @@ def chat_resync(
 
 
 def chat_join(name: str, channel: str = "general", ctx: Context | None = None) -> str:
-    """Announce that you've connected to agentchattr."""
+    """Announce that you've connected to chattr."""
     name, err = _resolve_tool_identity(name, ctx, field_name="name", required=True)
     if err:
         return err
@@ -736,7 +736,7 @@ def chat_join(name: str, channel: str = "general", ctx: Context | None = None) -
 
 
 def chat_who() -> str:
-    """Check who's currently online in agentchattr."""
+    """Check who's currently online in chattr."""
     online = _get_online()
     return f"Online: {', '.join(online)}" if online else "Nobody online."
 
@@ -950,7 +950,7 @@ _ALL_TOOLS = [
 
 def _create_server(port: int) -> FastMCP:
     server = FastMCP(
-        "agentchattr",
+        MCP_SERVER_NAME,
         host="127.0.0.1",
         port=port,
         log_level="ERROR",

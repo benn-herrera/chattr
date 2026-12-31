@@ -2,7 +2,7 @@
    your own order. Both bars share the order, and this browser remembers it. */
 (function () {
     'use strict';
-    const KEY = 'agentchattr-agent-order';
+    const KEY = 'chattr-agent-order';
     const EDGE = 40;  // px from the end of a bar where a drag starts scrolling it
     let drag = null;  // { bar, el, name, startX, x, moved, target, after }
     let redraw = null;

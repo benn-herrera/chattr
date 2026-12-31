@@ -160,7 +160,7 @@ allowed_extensions = ["*"]
 # Then run: python wrapper_api.py qwen
 
 # a0lite: chat tools come from a0lite's MCP plugin. The wrapper exports this instance's identity proxy URL
-# (AGENTCHATTR_MCP_URL; the proxy adds the token and the sender) and its chat name (AGENTCHATTR_NAME); the a0lite
+# (CHATTR_MCP_URL; the proxy adds the token and the sender) and its chat name (CHATTR_NAME); the a0lite
 # plugin "chattr" turns them into the MCP server entry and the prompt's identity section.
 [agents.a0lite]
 command = "a0lite"
@@ -168,6 +168,6 @@ cwd = ".."
 color = "#d4a017"
 label = "a0lite"
 mcp_inject = "proxy_env"
-mcp_env_var = "AGENTCHATTR_MCP_URL"
-mcp_name_env_var = "AGENTCHATTR_NAME"
+mcp_env_var = "CHATTR_MCP_URL"
+mcp_name_env_var = "CHATTR_NAME"
 mcp_transport = "http"

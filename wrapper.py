@@ -15,7 +15,7 @@ How it works:
   1. Starts the agent CLI in an interactive terminal.
   2. Watches the queue file in the background for @mentions from the chat room.
   3. When triggered, injects the mention notification line (agents.mention_line).
-  4. The agent reads the line as coming from agentchattr, not the user, as its MCP instructions say.
+  4. The agent reads the line as coming from chattr, not the user, as its MCP instructions say.
 """
 
 import json
@@ -27,11 +27,9 @@ import threading
 import time
 from pathlib import Path
 
-from agents import NOTIFICATION_TAG, mention_line, move_notes, take_notes
+from agents import MCP_SERVER_NAME, NOTIFICATION_TAG, mention_line, move_notes, take_notes
 
 ROOT = Path(__file__).parent
-
-SERVER_NAME = "agentchattr"
 
 # Seconds before the first prompt is typed. Anything typed while the CLI is still starting is lost.
 CLI_START_TIME = 10
@@ -45,7 +43,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
                               *, token: str = "", http_key: str = "httpUrl") -> Path:
     """Write/merge a settings-style JSON file with nested mcpServers config.
 
-    Preserves existing servers in the file — only updates the agentchattr entry.
+    Preserves existing servers in the file — only updates the chattr entry.
 
     Gemini CLI 0.32+ expects:
       - "httpUrl" key (not "url") for streamable-http transport
@@ -74,7 +72,7 @@ def _write_json_mcp_settings(config_file: Path, url: str, transport: str = "http
         entry = {"type": transport, "url": url, "trust": True}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
-    servers[SERVER_NAME] = entry
+    servers[MCP_SERVER_NAME] = entry
     existing["mcpServers"] = servers
 
     # Enable folder trust so ~/.gemini/trustedFolders.json is respected
@@ -95,8 +93,8 @@ def _read_project_mcp_servers(project_dir: Path) -> dict:
         try:
             data = json.loads(mcp_file.read_text("utf-8"))
             servers = data.get("mcpServers", {})
-            # Remove agentchattr — we'll add our own authenticated version
-            servers.pop(SERVER_NAME, None)
+            # Remove chattr — we'll add our own authenticated version
+            servers.pop(MCP_SERVER_NAME, None)
             return servers
         except Exception:
             pass
@@ -119,11 +117,11 @@ def _write_claude_mcp_config(
     # Start with other project servers (e.g. unity-mcp)
     servers = dict(project_servers or {})
 
-    # Add agentchattr with bearer token for direct server auth
+    # Add chattr with bearer token for direct server auth
     entry: dict = {"type": "http", "url": url}
     if token:
         entry["headers"] = {"Authorization": f"Bearer {token}"}
-    servers[SERVER_NAME] = entry
+    servers[MCP_SERVER_NAME] = entry
 
     payload = {"mcpServers": servers}
     config_file.write_text(json.dumps(payload, indent=2) + "\n", "utf-8")
@@ -203,12 +201,12 @@ def _resolve_mcp_inject(agent: str, agent_cfg: dict) -> dict:
     return {}
 
 
-_AGENT_OVERRIDE_PREFIX = "AGENTCHATTR_AGENT_"
+_AGENT_OVERRIDE_PREFIX = "CHATTR_AGENT_"
 _AGENT_OVERRIDE_ALLOWED = {"cwd", "mcp_settings_path"}
 
 
 def _apply_agent_env_overrides(agent_cfg: dict, environ) -> dict:
-    """Overlay AGENTCHATTR_AGENT_<KEY> env vars onto one agent's config.
+    """Overlay CHATTR_AGENT_<KEY> env vars onto one agent's config.
 
     Lets a per-project launcher scope a wrapper to one repo without editing the
     shared config.toml. Restricted to a whitelist so a committed project env
@@ -228,7 +226,7 @@ def _build_tmux_session_name(assigned_name: str, repo_slug: str) -> str:
     """tmux session name, repo-qualified when a repo slug is supplied.
 
     Each repo's server issues its own slot counter starting at 1, so the first
-    wrapper for an agent in ANY repo asks for `agentchattr-<agent>`. Since
+    wrapper for an agent in ANY repo asks for `chattr-<agent>`. Since
     wrapper_unix kills a pre-existing session of that name before creating its
     own, two repos evict each other. An opt-in slug keeps them distinct; unset,
     empty or whitespace-only leaves the name exactly as it was.
@@ -236,8 +234,8 @@ def _build_tmux_session_name(assigned_name: str, repo_slug: str) -> str:
     # tmux changes "." and ":" in session names, so we would never find ours again.
     slug = re.sub(r"[^\w-]+", "-", (repo_slug or "").strip())
     if slug:
-        return f"agentchattr-{slug}-{assigned_name}"
-    return f"agentchattr-{assigned_name}"
+        return f"chattr-{slug}-{assigned_name}"
+    return f"chattr-{assigned_name}"
 
 
 def _get_server_url(mcp_cfg: dict, transport: str) -> str:
@@ -352,14 +350,14 @@ def _apply_mcp_inject(
         entry: dict = {"type": "remote", "url": server_url, "enabled": True}
         if token:
             entry["headers"] = {"Authorization": f"Bearer {token}"}
-        payload = {"mcp": {SERVER_NAME: entry}}
+        payload = {"mcp": {MCP_SERVER_NAME: entry}}
         inject_env[env_var] = json.dumps(payload)
 
     elif mode == "proxy_flag":
         # Pass the proxy URL as CLI flags (e.g. codex -c ...)
         template = inject_cfg.get("mcp_proxy_flag_template",
                                   '-c mcp_servers.{server}.url="{url}"')
-        expanded = template.format(server=SERVER_NAME, url=proxy_url or "")
+        expanded = template.format(server=MCP_SERVER_NAME, url=proxy_url or "")
         launch_args = expanded.split()
 
     elif mode == "proxy_env":
@@ -674,7 +672,7 @@ def main():
 
     from config_loader import apply_cli_overrides, load_config
 
-    # Apply AGENTCHATTR_* overrides (from CLI flags or env) BEFORE loading
+    # Apply CHATTR_* overrides (from CLI flags or env) BEFORE loading
     # config so the wrapper connects to the same data_dir/ports as a server
     # launched with matching flags.
     apply_cli_overrides()
@@ -987,7 +985,7 @@ def main():
             from wrapper_unix import get_activity_checker, run_agent
 
             unix_session_name = _build_tmux_session_name(
-                assigned_name, os.environ.get("AGENTCHATTR_REPO_SLUG", ""))
+                assigned_name, os.environ.get("CHATTR_REPO_SLUG", ""))
             _set_activity_checker(get_activity_checker(
                 unix_session_name, trigger_flag=_trigger_flag,
                 provider=_provider_from_command(command),

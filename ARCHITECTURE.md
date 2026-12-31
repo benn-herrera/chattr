@@ -82,7 +82,7 @@ part.
   than its first two glyphs, and the rest is ellipsis. A non-empty `#room-subtitle` leaves that
   row for the second header row, the row `#agent-status` takes, where it sits at the row's start
   beside `#agent-status` and is truncated with an ellipsis; `mobile.css` gives an empty
-  `#room-subtitle` no space. It hides `.discord-pill`, `#sender-label` and `.input-hint`,
+  `#room-subtitle` no space. It hides `#sender-label` and `.input-hint`,
   and moves `#agent-status` to a horizontally scrolling second header row. It makes the mention
   toggles row, `#session-bar` and `#schedules-bar` fit the viewport width. It sizes the hit area
   of every tappable control, those inside the overlays and the job conversation included, to at
@@ -94,10 +94,10 @@ part.
   control on hover also applies that hover rule's declarations, inside an `@media (hover: none)`
   block, under an item carrying the class `touch-revealed`: `.msg-actions`, `.bubble-copy`,
   `.convert-job-pill`, `.bubble-role` and `.code-copy-btn` under a `.message`; `.job-msg-actions`
-  under a `.job-msg`; `.channel-sidebar-row-actions` under a `.channel-sidebar-row`; `.discord-pill`
-  under `.header-left`. One delegated listener in `chat.js`, active while `(hover: none)` matches,
-  sets that class on the tapped `.message`, `.job-msg`, `.channel-sidebar-row` or `.header-left` and
-  clears it from every other one when the user taps elsewhere. The same blocks apply the hover
+  under a `.job-msg`; and `.channel-sidebar-row-actions` under a `.channel-sidebar-row`. One
+  delegated listener in `chat.js`, active while `(hover: none)` matches, sets that class on the
+  tapped `.message`, `.job-msg` or `.channel-sidebar-row` and clears it from every other one when
+  the user taps elsewhere. The same blocks apply the hover
   rules of `.channel-add` in `#channel-bar` and of `.pill-custom-trash` in a `.pill-custom-chip`
   with no item class, showing them at all times: a tap on their item switches the channel or picks
   the role, so it cannot also reveal them.
@@ -105,7 +105,7 @@ part.
   `click` reaches it and not the item around it; the one exception is a `.message`'s
   `.msg-actions` in the phone layout, below. The delegated listener runs on `document` in
   the capture phase. On a `click` at a button, a link or a select inside an item carrying no
-  `touch-revealed` class — `.message`, `.job-msg`, `.channel-sidebar-row`, `.header-left` — it
+  `touch-revealed` class — `.message`, `.job-msg`, `.channel-sidebar-row` — it
   sets that class on the item and calls `stopPropagation()` and `preventDefault()`: the first
   tap reveals the item and no later `click` handler fires, and a tap anywhere else reveals or
   works as before. The class removal the listener already does for every other tap stays as it
@@ -149,14 +149,14 @@ part.
 - **Override resolution:** each entry point calls `apply_cli_overrides()` before `load_config()`.
   `apply_cli_overrides` scans `sys.argv` up to a literal `--` and, for each flag in
   `CLI_OVERRIDE_FLAGS`, writes the flag's value into its environment variable: `--host` into
-  `AGENTCHATTR_HOST`. That write is how the option wins over the variable. For every flag in
+  `CHATTR_HOST`. That write is how the option wins over the variable. For every flag in
   `CLI_OVERRIDE_FLAGS`, a flag whose value is empty, `--flag ""` or `--flag=`, is treated as
   absent and leaves the environment as it was. The first occurrence of a flag with a non-empty
   value decides; later occurrences are ignored. `load_config` reads `config.toml`, whose
   `[server]` table `config.local.toml` does not change, and `_apply_env_overrides` then applies
   each row of `_ENV_OVERRIDES` whose variable is set and non-empty. The empty check comes before
   the row's kind is read, so an empty variable leaves the configured value in place. The
-  `AGENTCHATTR_HOST` row's kind is `str`: the value is stored verbatim, neither resolved as a path
+  `CHATTR_HOST` row's kind is `str`: the value is stored verbatim, neither resolved as a path
   nor lowercased.
 - **Parsers:** `_parse_args` in `run.py` and the parsers in `main` of `wrapper.py` and
   `wrapper_api.py` list `--host` beside the other override flags, so each accepts it. The value
@@ -298,7 +298,7 @@ form, although `_parse_name` reads it as `(base, 1)`.
 
 ## Mention notifications
 
-- **One home for the tag:** `NOTIFICATION_TAG` in `agents.py` holds `[agentchattr]`, and no other
+- **One home for the tag:** `NOTIFICATION_TAG` in `agents.py` holds `[chattr]`, and no other
   product code writes it. `mention_line` there builds the notification line from it and a list of
   places, as SPEC.md "Mention notifications" states, and the joining is written there and nowhere
   else. `wrapper.py` calls it, and `mcp_bridge.py` builds the MCP instructions' sentence about the
@@ -323,3 +323,20 @@ form, although `_parse_name` reads it as `(base, 1)`.
   propose it with `chat_propose_job`. S is N-1, or -1 when N is 0 or 1, because `chat_read`
   treats a `since_id` of 0 as not given. L is the number of the channel's messages after S at the
   request, plus 20, because `chat_read` returns the newest `limit` messages after `since_id`.
+
+## Product name in stored state
+
+The code puts the product name, `chattr`, in these names of state that outlives a run:
+
+- the browser `localStorage` keys that the page's scripts read and write, each prefixed
+  `chattr-`;
+- the message log in the data directory, `chattr_log.jsonl`;
+- the tmux paste buffers that `inject` in `wrapper_unix.py` creates and deletes, prefixed
+  `chattr-inject-`;
+- the export download, `chattr-export-<timestamp>.zip`, and its manifest's `product` field,
+  `chattr`;
+- the release archive that `build_release.py` writes, `chattr-<version>.zip`, whose top directory
+  is `chattr-<version>`. `.gitignore` ignores `chattr-*.zip`.
+
+State named for what it holds, such as `settings.json` and `jobs.json` in the data directory,
+carries no product name.

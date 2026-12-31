@@ -94,7 +94,7 @@ class PromptDeliveryTests(unittest.TestCase):
 
         asyncio.run(deliver())
         expected = "@codex " + prompt
-        messages = MessageStore(str(self.root / "agentchattr_log.jsonl")).get_recent(10)
+        messages = MessageStore(str(self.root / "chattr_log.jsonl")).get_recent(10)
         self.assertEqual(len(messages), 1)
         message = messages[0]
         self.assertEqual(message["text"], expected)

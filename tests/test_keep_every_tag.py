@@ -33,16 +33,16 @@ class NoteTests(unittest.TestCase):
     def test_one_channel_or_job_thread_is_named_in_one_tagged_line(self):
         self.tag("dev")
         self.tag("dev")
-        self.assertEqual(self.prompts(), ["[agentchattr] mentioned in #dev"])
+        self.assertEqual(self.prompts(), ["[chattr] mentioned in #dev"])
         self.tag(job_id=3)
-        self.assertEqual(self.prompts(), ["[agentchattr] mentioned in job 3"])
+        self.assertEqual(self.prompts(), ["[chattr] mentioned in job 3"])
         self.assertEqual(self.prompts(), [])
 
     def test_tags_in_several_places_are_all_named(self):
         self.tag("mining")
         self.tag("christmas")
         self.tag(job_id=3)
-        self.assertEqual(self.prompts(), ["[agentchattr] mentioned in #mining, #christmas and job 3"])
+        self.assertEqual(self.prompts(), ["[chattr] mentioned in #mining, #christmas and job 3"])
 
     def test_written_prompts_are_always_tagged_and_do_not_replace_a_tag_or_each_other(self):
         tag = agents.NOTIFICATION_TAG

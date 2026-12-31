@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# agentchattr - starts server (if not running) + Gemini wrapper (auto-approve mode)
+# chattr - starts server (if not running) + Gemini wrapper (auto-approve mode)
 cd "$(dirname "$0")/.."
 
 PYTHON_BIN=""

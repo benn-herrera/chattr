@@ -25,8 +25,8 @@ TMUX_COMMAND_TIMEOUT = 5.0
 
 def _exact(session_name: str) -> str:
     """A tmux target for this session and no other. A bare name also matches any
-    session it is a prefix of, so 'agentchattr-claude' would otherwise reach
-    'agentchattr-claude-2' whenever the first is gone."""
+    session it is a prefix of, so 'chattr-claude' would otherwise reach
+    'chattr-claude-2' whenever the first is gone."""
     return "=" + session_name
 
 
@@ -89,7 +89,7 @@ def inject(text: str, *, tmux_session: str, delay: float = 0.3) -> bool:
     time limit so a stuck tmux cannot block the queue watcher indefinitely.
     Failure does not imply that retrying is safe: a paste may have arrived.
     """
-    buffer_name = f"agentchattr-inject-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    buffer_name = f"chattr-inject-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     try:
         return _deliver(text, tmux_session, buffer_name, delay)
     except Exception as exc:  # launching tmux itself failed, not a non-zero exit
@@ -199,16 +199,15 @@ def run_agent(
     agent,
     restart,
     start_watcher,
+    session_name,
     strip_env=None,
     pid_holder=None,
-    session_name=None,
     inject_env=None,
     inject_delay: float = 0.3,
 ):
     """Run agent inside a tmux session, inject via tmux send-keys."""
     _check_tmux()
 
-    session_name = session_name or f"agentchattr-{agent}"
     agent_cmd = " ".join(
         [shlex.quote(command)] + [shlex.quote(a) for a in extra_args]
     )

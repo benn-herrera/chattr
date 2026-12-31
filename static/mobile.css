@@ -45,10 +45,6 @@ header::before {
     white-space: nowrap;
 }
 
-.discord-pill {
-    display: none;
-}
-
 #room-subtitle {
     order: 1;
     min-width: 0;
@@ -175,7 +171,6 @@ header .settings-btn,
 .dismiss-btn,
 #settings-bar .settings-btn,
 .sched-num-btns button,
-.channel-support,
 .channel-sidebar-header-add,
 .channel-sidebar-row,
 .channel-sidebar-row-actions button {

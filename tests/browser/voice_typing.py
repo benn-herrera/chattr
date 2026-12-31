@@ -13,7 +13,7 @@ import uuid
 from playwright.sync_api import expect, sync_playwright
 
 SPEECH_API = r"""
-localStorage.setItem('help_seen', '1');
+localStorage.setItem('chattr-help-seen', '1');
 window.speech = {runs: [], autoStart: true, autoEnd: true, failStart: false};
 class FakeSpeechRecognition {
     constructor() {
