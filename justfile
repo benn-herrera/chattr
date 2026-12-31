@@ -10,4 +10,7 @@ test-browser:
 agents:
   devpro install .
 
+serve:
+  @echo YES | ./.venv/bin/python run.py --allow-network
+
 import? '.a0lite/plugins/devpro/devpro/tools/runner-snippets/devpro.just'
